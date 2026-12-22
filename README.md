@@ -50,6 +50,15 @@ Write expressions without spaces. Decimal values, names, parentheses and `+`, `-
 
 [The first release](docs/releases/v0.1.0.md) covers the geometry checks and limitations.
 
+## Drill a pattern or cut a slot
+
+```sh
+mise run run -- stl examples/flange.riv flange.stl pitch=24 drill=4
+mise run run -- stl examples/adjuster.riv arm.stl length=102 slotRadius=4
+```
+
+The [profile guide](docs/releases/v0.2.0.md) covers faceted circles, capsules, polygon holes, bores, slots and radial bolt patterns. The examples use radii throughout.
+
 ## Verify the mesh
 
 ```sh

@@ -1,6 +1,8 @@
 namespace rivet
 
 struct Instance {
+    reference: Pose,
+    drive: Drive = Drive {},
     joint: Joint = Joint {},
     name: str,
     part: u64,
@@ -25,7 +27,7 @@ fn add_instance(mut model: Model, name: str, part: u64, pose: Pose, line: u64) -
     }
     let mesh = placed(model.parts[part], pose)
     if mesh.problem != "" { return "$name: ${mesh.problem}" }
-    model.instances.push(Instance { name: name.clone(), part: part, pose: pose, line: line, mesh: mesh })
+    model.instances.push(Instance { reference: pose, name: name.clone(), part: part, pose: pose, line: line, mesh: mesh })
     model.facets += faces
     ""
 }

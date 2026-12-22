@@ -23,6 +23,15 @@ fn set_override(mut params: Parameters, token: str) -> str {
     ""
 }
 
+fn overridden(mut params: Parameters, name: str, initial: i64, line: u64) -> i64 {
+    for i: u64 in 0..params.overrides.len() {
+        if params.overrides[i].name != name { continue }
+        params.overrides[i].line = line
+        return params.overrides[i].value
+    }
+    initial
+}
+
 fn define(mut params: Parameters, args: Vec<str>, line: u64) -> str {
     if args.len() != 3 || !identifier(args[1]) { return "expected ${args[0]} NAME EXPRESSION" }
     let name = args[1]
@@ -31,11 +40,7 @@ fn define(mut params: Parameters, args: Vec<str>, line: u64) -> str {
     if d.problem != "" { return d.problem.clone() }
     let value = d.value
     if args[0] == "param" {
-        for i: u64 in 0..params.overrides.len() {
-            if params.overrides[i].name != name { continue }
-            value = params.overrides[i].value
-            params.overrides[i].line = line
-        }
+        value = overridden(mut params, name, value, line)
         params.inputs.push(Binding { name: name.clone(), line: line, value: value })
     }
     params.values.insert(name.clone(), value)

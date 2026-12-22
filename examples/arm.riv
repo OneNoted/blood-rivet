@@ -47,3 +47,8 @@ mate tool nib origin lower wrist wrist
 mate first axle origin table seat
 mate second axle origin upper seat
 mate third axle origin lower seat
+
+motor swing 0 -90 90
+drive upper swing 1 1
+drive lower swing -2 1
+drive tool swing 1 1

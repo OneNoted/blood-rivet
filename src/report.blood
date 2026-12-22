@@ -11,6 +11,9 @@ fn report(model: Model) -> str {
     for item in model.params.inputs {
         out.push("param ${item.name}=${mm(item.value)}\n")
     }
+    for motor in model.motors {
+        out.push("motor ${motor.name}=${mm(motor.value)} range_deg=${mm(motor.low)}..${mm(motor.high)}\n")
+    }
     for p in model.parts {
         if p.name != model.parts[0].name { out.push("\n") }
         let area = half_units(p.shape.twice_area, 6)

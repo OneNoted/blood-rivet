@@ -54,3 +54,22 @@ test "isolate one occurrence without losing its frame" {
     assert produce(job, paired_pegs()).problem.contains("unknown instance")
     assert produce(job, parse_model(peg_source(), [])).problem.contains("unknown instance")
 }
+
+test "material, density and stock color attach once to each reusable part" {
+    let source = "material stock 2.71 00ff80\npart pad\nuse stock\ncircle 0 0 4 8\nextrude 1\n"
+    let m = parse_model("${source}place left pad -5 0 0\nplace right pad 5 0 0", [])
+    let out = step_assembly(m, "")
+    assert out.problem == "" && m.problem == ""
+    assert out.text.split("=STYLED_ITEM(").len() == 2
+    assert out.text.contains("COLOUR_RGB('',0.000000000,1.000000000,0.501960784)")
+    assert out.text.contains("DESCRIPTIVE_REPRESENTATION_ITEM('stock','')")
+    assert out.text.contains("POSITIVE_RATIO_MEASURE(2.710)")
+    assert out.text.contains("SI_UNIT(.CENTI.,.METRE.)")
+    assert out.text.contains("SI_UNIT($,.GRAM.)")
+    assert out.text.contains(",-3.)")
+}
+
+test "leave unknown material properties unspecified" {
+    let text = step_part(pierced()).text
+    assert !text.contains("COLOUR_RGB(") && !text.contains("PROPERTY_DEFINITION(")
+}

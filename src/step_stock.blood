@@ -1,0 +1,50 @@
+namespace rivet
+
+fn color_value(byte: u8) -> i64 {
+    if digit(byte) { return byte.to_i64() - 48 }
+    if byte >= 97u8 { return byte.to_i64() - 87 }
+    byte.to_i64() - 55
+}
+
+fn step_channel(rgb: str, offset: u64) -> str {
+    let channel = color_value(rgb.byte(offset)) * 16 + color_value(rgb.byte(offset + 1))
+    fixed((channel * 1000000000 + 127) / 255, 9)
+}
+
+fn step_color(mut file: Step, body: u64, rgb: str) {
+    let r = step_channel(rgb, 1)
+    let g = step_channel(rgb, 3)
+    let b = step_channel(rgb, 5)
+    let context = file.units
+    let color = entity(mut file, "COLOUR_RGB('',$r,$g,$b)")
+    let fill = entity(mut file, "FILL_AREA_STYLE_COLOUR('',#$color)")
+    let area = entity(mut file, "FILL_AREA_STYLE('',(#$fill))")
+    let surface = entity(mut file, "SURFACE_STYLE_FILL_AREA(#$area)")
+    let side = entity(mut file, "SURFACE_SIDE_STYLE('',(#$surface))")
+    let usage = entity(mut file, "SURFACE_STYLE_USAGE(.BOTH.,#$side)")
+    let style = entity(mut file, "PRESENTATION_STYLE_ASSIGNMENT((#$usage))")
+    let item = entity(mut file, "STYLED_ITEM('color',(#$style),#$body)")
+    let _ = entity(mut file, "MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION('',(#$item),#$context)")
+}
+
+fn material_property(mut file: Step, product: u64, name: str, value: u64) {
+    let context = file.units
+    let rep = entity(mut file, "REPRESENTATION('$name',(#$value),#$context)")
+    let property = entity(mut file, "PROPERTY_DEFINITION('material property','$name',#$product)")
+    let _ = entity(mut file, "PROPERTY_DEFINITION_REPRESENTATION(#$property,#$rep)")
+}
+
+fn step_stock(mut file: Step, product: u64, body: u64, stock: Material) {
+    if stock.name == "" { return }
+    step_color(mut file, body, stock.color)
+    let name = entity(mut file, "DESCRIPTIVE_REPRESENTATION_ITEM('${stock.name}','')")
+    material_property(mut file, product, "material name", name)
+    let gram = entity(mut file, "(MASS_UNIT() NAMED_UNIT(*) SI_UNIT($,.GRAM.))")
+    let cm = entity(mut file, "(LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.CENTI.,.METRE.))")
+    let mass = entity(mut file, "DERIVED_UNIT_ELEMENT(#$gram,1.)")
+    let inverse = entity(mut file, "DERIVED_UNIT_ELEMENT(#$cm,-3.)")
+    let unit = entity(mut file, "DERIVED_UNIT((#$mass,#$inverse))")
+    let value = mm(stock.density)
+    let density = entity(mut file, "MEASURE_REPRESENTATION_ITEM('density measure',POSITIVE_RATIO_MEASURE($value),#$unit)")
+    material_property(mut file, product, "density", density)
+}

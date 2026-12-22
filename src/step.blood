@@ -80,6 +80,7 @@ fn step_definition(mut file: Step, part: Part) -> Product {
     let units = file.units
     let rep = entity(mut file, "ADVANCED_BREP_SHAPE_REPRESENTATION('',(#$axes,#$body),#$units)")
     let id = step_product(mut file, part.name, rep)
+    step_stock(mut file, id, body, part.material)
     Product { definition: id, representation: rep }
 }
 

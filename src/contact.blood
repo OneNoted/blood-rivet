@@ -76,10 +76,11 @@ fn contact_name(c: Contact) -> str {
     "apart"
 }
 
-fn clashes(model: Model) -> Output {
-    if model.instances.len() == 0 { return Output { problem: "clash requires placed instances" } }
+copy struct Hit { first: u64, second: u64, kind: Contact, depth: i64 }
+
+fn contacts(model: Model) -> Vec<Hit> {
     let footprints: Vec<Footprint> = []
-    let out = Output { text: "first,second,contact,z_span_mm" }
+    let hits: Vec<Hit> = []
     for item in model.instances { footprints.push(footprint(model, item)) }
     for i: u64 in 0..footprints.len() {
         let a = footprints[i]
@@ -88,11 +89,22 @@ fn clashes(model: Model) -> Output {
             let depth = z_overlap(a.box, b.box)
             let kind = contact(a, b, depth)
             if kind is Contact.Apart { continue }
-            if kind is Contact.Overlap { out.status = 4u8 }
-            let x = model.instances[i].name
-            let y = model.instances[j].name
-            out.text.push("\n$x,$y,${contact_name(kind)},${mm(depth)}")
+            hits.push(Hit { first: i, second: j, kind: kind, depth: depth })
         }
     }
+    hits
+}
+
+fn write_hit(mut out: Output, model: Model, hit: Hit, prefix: str) {
+    if hit.kind is Contact.Overlap { out.status = 4u8 }
+    let x = model.instances[hit.first].name
+    let y = model.instances[hit.second].name
+    out.text.push("\n$prefix$x,$y,${contact_name(hit.kind)},${mm(hit.depth)}")
+}
+
+fn clashes(model: Model) -> Output {
+    if model.instances.len() == 0 { return Output { problem: "clash requires placed instances" } }
+    let out = Output { text: "first,second,contact,z_span_mm" }
+    for hit in contacts(model) { write_hit(mut out, model, hit, "") }
     out
 }

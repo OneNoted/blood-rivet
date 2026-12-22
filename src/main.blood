@@ -27,6 +27,8 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { std
     std.sys.Stdio.println("usage: rivet COMMAND ...")
     std.sys.Stdio.println("  check INPUT.riv [NAME=VALUE ...]")
     std.sys.Stdio.println("  bom INPUT.riv [NAME=VALUE ...]")
+    std.sys.Stdio.println("  track INPUT.riv MOTOR INTERVALS INSTANCE DATUM [NAME=VALUE ...]")
+    std.sys.Stdio.println("  sweep INPUT.riv MOTOR INTERVALS [NAME=VALUE ...]")
     std.sys.Stdio.println("  datums INPUT.riv [NAME=VALUE ...]")
     std.sys.Stdio.println("  clash INPUT.riv [NAME=VALUE ...]")
     std.sys.Stdio.println("  placements INPUT.riv [NAME=VALUE ...]")

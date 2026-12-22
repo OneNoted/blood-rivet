@@ -6,6 +6,10 @@ struct Request {
     output: str = "",
     part: str = "",
     instance: str = "",
+    motor: str = "",
+    target: str = "",
+    datum: str = "",
+    intervals: i64 = 0,
     axis: str = "",
     offset: str = "",
     overrides: Vec<str> = [],
@@ -16,7 +20,20 @@ fn request(args: Vec<str>) -> Request {
     if args.len() < 2 { return Request { problem: "missing input" } }
     let job = Request { command: args[0].clone(), input: args[1].clone() }
     let start: u64 = 2
-    if job.command == "section" {
+    if sampling(job.command) {
+        start = if job.command == "track" { 6u64 } else { 4u64 }
+        if args.len() < start { return Request { problem: "missing arguments for ${job.command}" } }
+        job.motor = args[2].clone()
+        let count = length(args[3])
+        if !count.valid || count.um % 1000 != 0 || count.um <= 0 || count.um > 720000 {
+            return Request { problem: "expected 1 to 720 whole intervals" }
+        }
+        job.intervals = count.um / 1000
+        if job.command == "track" {
+            job.target = args[4].clone()
+            job.datum = args[5].clone()
+        }
+    } else if job.command == "section" {
         if args.len() < 4 || (args[2] != "x" && args[2] != "y") {
             return Request { problem: "expected section INPUT x|y OFFSET" }
         }

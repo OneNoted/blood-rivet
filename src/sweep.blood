@@ -1,0 +1,43 @@
+namespace rivet
+
+fn sample_motion(job: Request, base: Model) -> Output {
+    let axis = motor_index(base, job.motor)
+    if axis == base.motors.len() { return Output { problem: "unknown motor ${job.motor}" } }
+    let motor = base.motors[axis]
+    if job.intervals <= 0 || motor.high - motor.low < job.intervals {
+        return Output { problem: "intervals exceed millidegree resolution" }
+    }
+    let track = job.command == "track"
+    let out = Output { text: "frame,angle_deg,first,second,contact,z_span_mm" }
+    let target: u64 = 0
+    let datum: u64 = 0
+    if track {
+        target = instance_index(base, job.target)
+        if target == base.instances.len() { return Output { problem: "unknown instance ${job.target}" } }
+        let datums = base.parts[base.instances[target].part].datums
+        datum = datum_index(datums, job.datum)
+        if datum == datums.len() { return Output { problem: "unknown datum ${job.target}.${job.datum}" } }
+        out.text = "frame,angle_deg,x_mm,y_mm,z_mm,orientation_deg"
+    }
+    let model = base.clone()
+    let rows: u64 = 0
+    for i: i64 in 0..job.intervals + 1 {
+        let value = motor.low + nearest_ratio((motor.high - motor.low) * i, job.intervals)
+        model.motors[axis].value = value
+        let error = solve_pose(mut model)
+        if error != "" { return Output { problem: "frame $i at ${mm(value)} degrees: $error" } }
+        let prefix = "$i,${mm(value)},"
+        if track {
+            let frame = world_datum(model, target, datum)
+            let p = frame.origin
+            out.text.push("\n${prefix}${mm(p.x)},${mm(p.y)},${mm(p.z)},${mm(frame.angle)}")
+        } else {
+            let hits = contacts(model)
+            rows += hits.len()
+            if rows > 50000 { return Output { problem: "sweep exceeds 50000 contact rows" } }
+            if hits.len() == 0 { out.text.push("\n$prefix,,clear,") }
+            for hit in hits { write_hit(mut out, model, hit, prefix) }
+        }
+    }
+    out
+}

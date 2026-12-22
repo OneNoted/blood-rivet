@@ -1,6 +1,10 @@
 namespace rivet
 
-fn report_command(cmd: str) -> bool { cmd == "datums" || cmd == "clash" || cmd == "bom" || cmd == "check" || cmd == "placements" }
+fn sampling(cmd: str) -> bool { cmd == "track" || cmd == "sweep" }
+
+fn report_command(cmd: str) -> bool {
+    sampling(cmd) || cmd == "datums" || cmd == "clash" || cmd == "bom" || cmd == "check" || cmd == "placements"
+}
 
 fn mesh_writer(cmd: str) -> bool { cmd == "obj" || cmd == "stl" }
 
@@ -21,6 +25,7 @@ fn produce(job: Request, model: Model) -> Output {
     if model.problem != "" { return Output { problem: model.problem.clone() } }
     if job.command == "check" { return Output { text: report(model) } }
     if job.command == "bom" { return Output { text: bom(model) } }
+    if sampling(job.command) { return sample_motion(job, model) }
     if job.command == "datums" { return datum_table(model) }
     if job.command == "clash" { return clashes(model) }
     if job.command == "placements" { return Output { text: placement_list(model) } }

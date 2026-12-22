@@ -12,6 +12,67 @@ let playing = false;
 let direction = 1;
 let last = 0;
 let cursor = 0;
+const original = initialState(scene);
+view.alerts = new Set();
+
+function jump(value) {
+    endGesture();
+    el("motor").selectedIndex = scene.trail.motor;
+    changeMotor();
+    startGesture();
+    doc.move(scene.trail.motor, value);
+    endGesture();
+}
+
+function review() {
+    el("review").hidden = doc.bodies.length < 2;
+    const t = scene.trail;
+    if (!t) return;
+    for (const [a, b, first, last] of t.events) {
+        for (let k = first; k <= last; k++) view.alerts.add(k);
+        if (el("events").childElementCount >= 100) continue;
+        const button = document.createElement("button");
+        button.textContent = scene.instances[a].name + " / " + scene.instances[b].name;
+        const angle = k => shown(t.samples[k][0] / 1000) + "°";
+        const range = document.createElement("span");
+        range.textContent = first === last ? angle(first) : angle(first) + " to " + angle(last);
+        button.append(range);
+        button.onclick = () => {
+            jump(t.samples[Math.floor((first + last) / 2)][0]);
+            chooseBody(a);
+            switchPanel("");
+        };
+        el("events").append(button);
+    }
+}
+
+function reviewStatus() {
+    const t = scene.trail;
+    const same = JSON.stringify(doc.state.offsets) === JSON.stringify(original.offsets);
+    const changed = !same || scene.motors.some((m, i) => i !== t?.motor && doc.state.motors[i] !== m.value);
+    const index = t ? t.samples.findIndex(sample => sample[0] === doc.state.motors[t.motor]) : -1;
+    const overlaps = scene.contacts.filter(pair => pair[2] === "overlap");
+    const atInitial = same && original.motors.every((n, i) => n === doc.state.motors[i]);
+    let warning = "";
+    let text = scene.contacts.length + " touching pairs at the initial pose.";
+    if (changed) {
+        text = "Save the design and run clash to check this edit.";
+    } else if (t) {
+        text = t.affected + " of " + t.samples.length + " sampled poses have interference.";
+        if (t.events.length > 100) text += " Showing the first 100 ranges.";
+        if (view.alerts.has(index)) warning = "Interference at sample " + index;
+    } else if (overlaps.length) {
+        text = overlaps.length + " overlapping pairs at the initial pose.";
+    }
+    if (atInitial && overlaps.length) {
+        const [i, j] = overlaps[0];
+        warning = "Overlap · " + scene.instances[i].name + " / " + scene.instances[j].name;
+    }
+    el("contacts").classList.toggle("alert", !changed && !!(t?.affected || overlaps.length));
+    el("contacts").textContent = text;
+    el("events").hidden = changed;
+    return warning;
+}
 
 function info(id, entries) {
     const target = el(id);
@@ -182,7 +243,8 @@ function update() {
     el("redo").disabled = !doc.redoStack.length;
     el("save").disabled = !!doc.error;
     el("obj").disabled = !!doc.error || doc.bodies.length === view.hidden.size;
-    const note = doc.error ? doc.error.item.name + " · " + doc.error.error : "";
+    const warning = reviewStatus();
+    const note = doc.error ? doc.error.item.name + " · " + doc.error.error : warning;
     el("notice").hidden = !note;
     el("notice").textContent = note;
     const status = doc.bodies.length + (doc.bodies.length === 1 ? " body" : " bodies");
@@ -350,6 +412,7 @@ function initialize() {
         view.draw(doc);
         view.canvas.toBlob(blob => saveAs(slug + ".png", blob));
     };
+    review();
     setupMotor();
     setupCamera();
     chooseBody(-1);

@@ -87,12 +87,7 @@ function setupCamera() {
             const {x, y} = position(e);
             const value = seekSample(view, doc, x, y);
             if (value !== null) {
-                endGesture();
-                el("motor").selectedIndex = scene.trail.motor;
-                changeMotor();
-                startGesture();
-                doc.move(scene.trail.motor, value);
-                endGesture();
+                jump(value);
             } else {
                 const id = view.pick(x, y);
                 chooseBody(id);

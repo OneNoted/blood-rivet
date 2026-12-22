@@ -25,13 +25,17 @@
             view.draw(doc);
             const first = view.samples[0];
             assert(seekSample(view, doc, ...first.pos) === first.value, "sample seeking");
-            assert(view.samples.length === 71, "missing trail");
+            assert(view.samples.length === 91, "missing trail");
+            assert(view.alerts.size === 5 && el("events").childElementCount === 5, "incomplete event ranges");
+            el("events").children[2].click();
+            assert(doc.state.motors[0] === -60000, "jump to colliding pose");
+            assert(!el("notice").hidden && el("notice").textContent.includes("Interference"), "no collision warning");
             el("position").value = 25000;
             el("position").oninput();
             el("position").onchange();
             assert(doc.bodies[1].pose[3] === 50000, "motor motion");
         }
-        treeItems[0].click();
+        document.querySelector("#tree button:first-child").click();
         el("solo").click();
         view.draw(doc);
         assert(view.hidden.size === doc.bodies.length - 1, "isolate");

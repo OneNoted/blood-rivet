@@ -146,6 +146,12 @@ function drawTrail(ctx, view, assembly) {
         ctx.arc(...view.samples[i].pos, 2.4, 0, Math.PI * 2);
         ctx.fill();
     }
+    ctx.fillStyle = "#ff574b";
+    for (const k of view.alerts) {
+        ctx.beginPath();
+        ctx.arc(...view.samples[k].pos, 3.8, 0, Math.PI * 2);
+        ctx.fill();
+    }
     const current = project(assembly.bodies[trail.instance].datums[trail.datum]);
     ctx.beginPath();
     ctx.arc(...current, 6, 0, Math.PI * 2);

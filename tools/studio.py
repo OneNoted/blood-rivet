@@ -50,6 +50,6 @@ def check(folder, name, size, *args):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as work:
         root = Path(work)
-        check(root, "arm", (1280, 800), "--trail=swing:70:tool:pen", "stock=5")
+        check(root, "arm", (1280, 800), "--trail=swing:90:tool:pen", "stock=5", "lowerStop=-90")
         check(root, "indicator", (390, 790))
         check(root, "reducer", (1440, 900))

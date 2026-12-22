@@ -37,3 +37,9 @@ A pose is `[x,y,z,angle]`. Rotate around Z then translate. Round the rotated XY 
 ## Optional trail
 
 The trail object names motor, instance and datum by index. Each entry in samples is `[motorAngle,x,y,z,worldAngle]`. The box contains the world low and high XYZ corners over the sampled assembly positions. Each event is `[firstInstance,secondInstance,startFrame,endFrame,peakAxialSpan]` for one run of overlapping samples. Frame bounds are inclusive. The affected count includes each frame with any overlap once. These observations apply at the discrete angles in the export and with the other motors and placements unchanged.
+
+## Names and stock
+
+The optional design identifier is empty for anonymous models. Motors have a unit of `deg`, `min` or `s`. The motor value, limits and first field of each trail sample count thousandths of that unit. An integer ratio multiplies the input by degrees per unit. Poses and joint offsets remain in millidegrees. The resolved drive on a coupled wheel includes the tooth-count ratio.
+
+If a part has assigned stock, material contains its name, color is a six-digit RGB code prefixed by #, and mass_g gives the local stock weight in grams. Body placement leaves this mass unchanged.

@@ -13,6 +13,16 @@ mise run test
 mise run run -- --help
 ```
 
+## Run the clock
+
+```sh
+mise run run -- view examples/meridian.riv Meridian.html
+mise run run -- train examples/meridian.riv
+mise run run -- mass examples/meridian.riv
+```
+
+Open Meridian.html and press Play. [Meridian](docs/releases/v0.9.0.md) uses two gear pairs, coaxial hands and a twelve-hour input in minutes. Set 145 for 02:25 or scrub through a revolution. The 23-piece example includes the clock source. The optional `mise run clock` check exercises motion, geometry and mass properties and requires Chromium.
+
 ## Open a model offline
 
 ```sh

@@ -55,14 +55,11 @@ fn json_instance(item: Instance) -> str {
     let input = if d.active { "[${d.motor},${d.numerator},${d.denominator}]" } else { "null" }
     let text = "{\"name\":\"${item.name}\",\"line\":${item.line},\"part\":${item.part}"
     text.push(",\"pose\":${json_pose(item.pose)},\"reference\":${json_pose(item.reference)}")
-    text.push(",\"drive\":$input,\"mate\":$mate_data}")
+    text.push(",\"drive\":$input,\"mate\":$mate_data${json_closure(item.closure)}}")
     text
 }
 
 fn scene(model: Model, job: Request) -> Output {
-    for item in model.instances {
-        if item.dependent { return Output { problem: "the viewer cannot solve linkages" } }
-    }
     if model.instances.len() == 0 && model.parts.len() != 1 {
         return Output { problem: "place instances before exporting a multi-part scene" }
     }

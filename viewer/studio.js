@@ -179,7 +179,12 @@ function inspector() {
     info("properties", fields);
     el("editTitle").textContent = item.mate ? "Joint offset" : "Base placement";
     el("relation").textContent = "";
-    if (item.mate) {
+    if (item.constraint) {
+        const c = item.constraint;
+        const anchor = ([i, j]) => doc.bodies[i].item.name + "." + doc.bodies[i].part.datums[j].name;
+        el("editTitle").textContent = c.kind === "slider" ? "Rail constraint" : "Pin connection";
+        el("relation").textContent = [c.source, c.target].map(anchor).join(" → ");
+    } else if (item.mate) {
         const [parent, remote, local] = item.mate;
         const base = doc.bodies[parent];
         el("relation").textContent = part.datums[local].name + " → " + base.item.name + "." + base.part.datums[remote].name;
@@ -235,8 +240,15 @@ function update() {
     }
     const selected = doc.bodies[view.selected];
     if (selected) {
-        info("pose", [["World X", mm(selected.pose[0]) + " mm"], ["World Y", mm(selected.pose[1]) + " mm"],
-            ["World Z", mm(selected.pose[2]) + " mm"], ["Orientation", mm(selected.pose[3]) + "°"]]);
+        const data = [["World X", mm(selected.pose[0]) + " mm"], ["World Y", mm(selected.pose[1]) + " mm"],
+            ["World Z", mm(selected.pose[2]) + " mm"], ["Orientation", mm(selected.pose[3]) + "°"]];
+        const joint = selected.closure;
+        if (joint && !joint.error) {
+            if (joint.travel !== undefined) data.push(["Travel", mm(joint.travel) + " mm"]);
+            data.push(["Residual", joint.residual.toFixed(3) + " µm"]);
+            if (joint.tangent) data.push(["Branch", "Tangent"]);
+        }
+        info("pose", data);
     }
     const envelope = doc.box.size.map((n, k) => ["XYZ"[k], mm(n) + " mm"]);
     if (doc.bodies.every(b => b.part.material)) {

@@ -1,0 +1,17 @@
+namespace rivet
+
+fn json_closure(c: Closure) -> str {
+    if c.kind is Constraint.None { return "" }
+    let kind = if c.kind is Constraint.Slider { "slider" } else { "span" }
+    let out = ",\"constraint\":{\"kind\":\"$kind\",\"source\":[${c.source.instance},${c.source.datum}]"
+    out.push(",\"target\":[${c.target.instance},${c.target.datum}],\"local\":${c.local}")
+    if c.kind is Constraint.Slider {
+        let r = c.rail
+        let sign = if r.positive { 1 } else { -1 }
+        out.push(",\"reach\":${r.reach},\"branch\":$sign,\"low\":${r.low},\"high\":${r.high}")
+    } else {
+        out.push(",\"end\":${c.end}")
+    }
+    out.push("}")
+    out
+}

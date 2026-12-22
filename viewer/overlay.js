@@ -100,6 +100,7 @@ function activeTrail(view, assembly) {
     const altered = scene.motors.some((m, i) => i !== t.motor && m.value !== state.motors[i]);
     if (altered) return null;
     for (const [i, item] of scene.instances.entries()) {
+        if (item.constraint) continue;
         const pose = item.mate ? [item.mate[3]] : item.reference;
         if (pose.some((v, k) => v !== state.offsets[i][k])) return null;
     }

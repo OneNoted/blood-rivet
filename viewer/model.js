@@ -4,9 +4,14 @@ const snap = value => value < 0 ? -Math.round(-value) : Math.round(value);
 const mm = value => (value / 1000).toFixed(3);
 const zeroPose = [0, 0, 0, 0];
 const minus = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const unitVector = angle => {
+    const a = (angle % 360000 + 360000) % 360000;
+    if (a % 90000 === 0) return [[1,0],[0,1],[-1,0],[0,-1]][a / 90000];
+    const theta = a * Math.PI / 180000;
+    return [Math.cos(theta), Math.sin(theta)];
+};
 const rotator = angle => {
-    const theta = ((angle % 360000 + 360000) % 360000) * Math.PI / 180000;
-    const c = Math.cos(theta), s = Math.sin(theta);
+    const [c, s] = unitVector(angle);
     return ([x, y, z], base = zeroPose) => [
         base[0] + snap(c * x - s * y),
         base[1] + snap(s * x + c * y),
@@ -29,7 +34,7 @@ function bounds(points) {
 function initialState(scene) {
     return {
         motors: scene.motors.map(m => m.value),
-        offsets: scene.instances.map(item => item.mate ? [item.mate[3]] : item.reference.slice())
+        offsets: scene.instances.map(item => item.constraint ? [] : item.mate ? [item.mate[3]] : item.reference.slice())
     };
 }
 
@@ -44,6 +49,40 @@ function bodyPose(scene, state, bodies, index) {
     const anchor = scene.parts[item.part].datums[local].pose;
     const angle = target[3] + values[0] + shift - anchor[3];
     return [...minus(target, rotator(angle)(anchor)), angle];
+}
+
+function closurePose(item, part, bodies) {
+    const c = item.constraint;
+    const point = ([i, j]) => bodies[i].datums[j];
+    const from = part.datums[c.local].pose;
+    const base = point(c.source), goal = point(c.target);
+    const [x, y, z] = minus(goal, base);
+    const fail = error => ({pose: item.pose, error});
+    if (c.kind === "slider") {
+        const [cosine, sine] = unitVector(base[3]);
+        const across = y * cosine - x * sine;
+        if (Math.abs(across) > c.reach + 1e-6) return fail("Unreachable rail");
+        const tangent = Math.abs(c.reach - Math.abs(across)) <= 1e-6;
+        const root = tangent ? 0 : Math.sqrt(c.reach * c.reach - across * across);
+        const travel = snap(x * cosine + y * sine + c.branch * root);
+        if (travel < c.low || travel > c.high) return fail("Rail stop exceeded at " + mm(travel) + " mm");
+        const pin = rotator(base[3])([travel, 0, 0], base);
+        const angle = base[3] - from[3];
+        const pose = [...minus(pin, rotator(angle)(from)), angle];
+        const residual = Math.abs(Math.hypot(pin[0] - goal[0], pin[1] - goal[1]) - c.reach);
+        return {pose, travel, tangent, residual};
+    }
+    const to = part.datums[c.end].pose;
+    const [u, v, w] = minus(to, from);
+    if (z !== w) return fail("Pin elevations do not match");
+    const distance = Math.sqrt(x * x + y * y), length = Math.sqrt(u * u + v * v);
+    if (!distance || !length) return fail("Coincident pins");
+    if (Math.abs(length - distance) > 2) return fail("Pin spacing differs from bar");
+    const cross = u * y - v * x;
+    const angle = snap(Math.atan2(cross || 0, u * x + v * y) * 180000 / Math.PI);
+    const pose = [...minus(base, rotator(angle)(from)), angle];
+    const residual = Math.hypot(...minus(rotator(angle)(to, pose), goal));
+    return {pose, residual};
 }
 
 function validBody(body) {
@@ -65,12 +104,13 @@ function solve(scene, state) {
     const bodies = [];
     for (const [index, item] of scene.instances.entries()) {
         const part = scene.parts[item.part];
-        const pose = bodyPose(scene, state, bodies, index);
+        const closure = item.constraint ? closurePose(item, part, bodies) : null;
+        const pose = closure ? closure.pose : bodyPose(scene, state, bodies, index);
         const turn = rotator(pose[3]);
         const vertices = part.vertices.map(v => turn(v, pose));
         const datums = part.datums.map(d => [...turn(d.pose, pose), pose[3] + d.pose[3]]);
-        const body = {index, item, part, pose, box: bounds(vertices), vertices, datums};
-        body.error = validBody(body);
+        const body = {index, item, part, pose, closure, box: bounds(vertices), vertices, datums};
+        body.error = closure?.error || validBody(body);
         bodies.push(body);
     }
     return bodies;
@@ -88,6 +128,7 @@ function editedText(scene, state, source) {
     };
     for (const [i, m] of scene.motors.entries()) replace(m.line, 2, [state.motors[i]], [m.value]);
     for (const [i, item] of scene.instances.entries()) {
+        if (item.constraint) continue;
         const fields = state.offsets[i];
         if (item.mate) {
             replace(item.line, 6, fields, [item.mate[3]]);
@@ -142,6 +183,7 @@ class Assembly {
         this.refresh();
     }
     edit(index, coord, value) {
+        if (this.scene.instances[index].constraint) throw new Error("Constrained pose");
         if (!Number.isInteger(value) || Math.abs(value) > 1000000) throw new Error("Value outside range");
         const before = structuredClone(this.state);
         this.state.offsets[index][coord] = value;

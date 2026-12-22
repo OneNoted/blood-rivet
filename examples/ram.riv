@@ -1,0 +1,184 @@
+design Thistle
+param eccentric 18
+param centers 72
+param guideOffset 0
+param clearance 0.25
+param flange 4
+param plate 5
+param link 3
+param lift 0.5
+param stand 1.5
+param punch 66
+let pivot 2
+let pinBore pivot+clearance
+let railY 12+clearance
+let feed flange+lift
+let level plate+stand
+let rodZ feed+level
+let lockHeight level+link+lift
+let stop 160
+require eccentric > 12 Leave metal around the hub
+require eccentric < 26 Keep the drive pin inside the wheel
+require centers > eccentric+50 Keep the shoe clear of the wheel
+require centers+eccentric+punch < stop Leave the die open
+require centers-eccentric+punch > 119 Keep the ram engaged in the guide
+require clearance > 0 Allow the carriage to move
+require lift > 0 Separate the wheel and base
+require stand > lift Keep the link above the rail
+
+material graphite 2.7 475E72
+material bronze 8.7 D8894F
+material brass 8.5 E4B458
+material steel 7.8 AFC7D2
+material blued 7.8 347DAC
+material nickel 8.9 E3EFF0
+
+part bed
+use graphite
+point -44 -26
+point -28 -42
+point 30 -42
+point 43 -30
+point 167 -30
+point 175 -22
+point 175 22
+point 167 30
+point 43 30
+point 30 42
+point -28 42
+point -44 26
+bore 0 0 3 32
+bore -36 21 2.5 16
+bore -36 -21 2.5 16
+bore 165 23 2.5 16
+bore 165 -23 2.5 16
+bore 47 guideOffset+railY+5 2 16
+bore 47 guideOffset-railY-5 2 16
+bore 110 guideOffset+railY+5 2 16
+bore 110 guideOffset-railY-5 2 16
+bore 164 guideOffset+11 2 16
+bore 164 guideOffset-11 2 16
+slot 62 0 82 0 5 16
+slot 129 0 149 0 7 16
+datum bearing 0 0 feed
+datum upper 0 guideOffset+railY flange
+datum lower 0 guideOffset-railY flange 180
+datum axis 0 guideOffset rodZ
+datum die stop guideOffset flange
+extrude flange
+
+part wheel
+use bronze
+circle 0 0 35 96
+bore 0 0 3+clearance 32
+bore eccentric 0 pinBore 24
+windows 0 0 10 29 4 58 12 45
+bore -eccentric 0 3 24
+datum crank eccentric 0 level
+extrude plate
+
+part spindle
+use steel
+circle 0 0 3 32
+extrude feed+plate+1
+
+part upperWay
+use steel
+point 39 0
+point 105 0
+point 105 -8
+point 119 -8
+point 119 7
+point 116 10
+point 42 10
+point 39 7
+bore 47 5 2 16
+bore 110 5 2 16
+slot 57 5 98 5 1.5 12
+extrude plate+lift
+
+part lowerWay
+use steel
+point -39 0
+point -105 0
+point -105 -8
+point -119 -8
+point -119 7
+point -116 10
+point -42 10
+point -39 7
+bore -47 5 2 16
+bore -110 5 2 16
+slot -57 5 -98 5 1.5 12
+extrude plate+lift
+
+part die
+use steel
+point 0 -15
+point 8 -15
+point 8 15
+point 0 15
+bore 4 -11 2 16
+bore 4 11 2 16
+extrude plate+lift
+
+part ram
+use brass
+point -13 -10
+point -11 -12
+point 11 -12
+point 13 -10
+point 13 -4
+point punch -4
+point punch 4
+point 13 4
+point 13 10
+point 11 12
+point -11 12
+point -13 10
+bore 0 0 pinBore 24
+slot -7 -8 -7 8 1.5 12
+slot 7 -8 7 8 1.5 12
+datum wrist 0 0 level
+datum tip punch 0 plate/2
+extrude plate
+
+part pitman
+use blued
+capsule 0 0 centers 0 6 24
+bore 0 0 pinBore 24
+bore centers 0 pinBore 24
+slot 11 0 centers-11 0 3 16
+datum wrist centers 0 0
+datum mid centers/2 0 link
+datum big 0 0 -level
+datum small centers 0 -level
+extrude link
+
+part dowel
+use steel
+circle 0 0 pivot 24
+datum nut 0 0 lockHeight
+extrude lockHeight
+
+part collar
+use nickel
+circle 0 0 4 6 30
+bore 0 0 1.5 12
+extrude 1.5
+
+place bedplate bed 0 0 0
+mate flywheel wheel origin bedplate bearing
+mate axle spindle origin bedplate origin
+mate north upperWay origin bedplate upper
+mate south lowerWay origin bedplate lower
+mate anvil die origin bedplate die
+slider carriage ram wrist bedplate axis flywheel crank centers forward 52 91
+span rod pitman origin wrist flywheel crank carriage wrist
+mate bigEnd dowel origin rod big
+mate smallEnd dowel origin rod small
+mate crankCap collar origin bigEnd nut
+mate wristCap collar origin smallEnd nut
+
+motor turn 58 0 360
+drive flywheel turn 1 1

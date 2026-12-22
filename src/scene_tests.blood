@@ -33,3 +33,14 @@ test "scenes require a single solid or a placed assembly" {
     assert request(["scene", "in", "out", "--part=wheel"]).problem != ""
     assert request(["scene", "in"]).problem != ""
 }
+
+test "offline scenes contain enough information to solve rail and bar positions" {
+    let source = slider_model()
+    let m = parse_model(source, [])
+    let job = request(["scene", "in", "out", "--trail=swing:12:shoe:origin"])
+    let text = produce(job, m).text
+    assert text.contains("\"constraint\":{\"kind\":\"slider\",\"source\":[0,1],\"target\":[1,2],\"local\":0")
+    assert text.contains("\"reach\":5000,\"branch\":1,\"low\":2000,\"high\":8000")
+    assert text.contains("\"constraint\":{\"kind\":\"span\",\"source\":[1,2],\"target\":[2,0],\"local\":0,\"end\":1")
+    assert text.contains("[180000,2000,0,2000,0]")
+}

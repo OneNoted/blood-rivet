@@ -3,7 +3,7 @@ namespace rivet
 fn sampling(cmd: str) -> bool { cmd == "track" || cmd == "sweep" }
 
 fn report_command(cmd: str) -> bool {
-    sampling(cmd) || cmd == "slice" || cmd == "datums" || cmd == "clash" || cmd == "bom" || cmd == "check" || cmd == "placements"
+    sampling(cmd) || cmd == "gap" || cmd == "slice" || cmd == "datums" || cmd == "clash" || cmd == "bom" || cmd == "check" || cmd == "placements"
 }
 
 fn local_selector(cmd: str) -> bool { part_writer(cmd) || cmd == "section" }
@@ -25,6 +25,7 @@ fn part_output(cmd: str, part: Part, params: Parameters) -> Output {
 
 fn produce(job: Request, model: Model) -> Output {
     if model.problem != "" { return Output { problem: model.problem.clone() } }
+    if job.command == "gap" { return gap(model, job.target, job.instance) }
     if job.command == "check" { return Output { text: report(model) } }
     if job.command == "bom" { return Output { text: bom(model) } }
     if job.command == "slice" || job.command == "plate" {

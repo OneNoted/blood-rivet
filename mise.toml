@@ -59,3 +59,6 @@ run = "python3 tools/step.py"
 
 [tasks.ram]
 run = "python3 tools/ram.py"
+
+[tasks.gauges]
+run = "python3 tools/gauges.py"

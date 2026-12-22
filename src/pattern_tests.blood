@@ -26,7 +26,7 @@ test "a parametric pitch circle supports pairs and phased patterns" {
     assert pair.problem == "" && pair.parts[0].topology.handles == 2
     let p = pair.parts[0].shape
     for i: u64 in 48..60 { assert p.points[i].y > 25000 }
-    assert parse_model(source, ["n=40"]).problem.contains("512")
+    assert parse_model(source, ["n=180"]).problem.contains("2048")
     assert parse_model(source, ["n=30"]).problem.contains("overlap")
 }
 

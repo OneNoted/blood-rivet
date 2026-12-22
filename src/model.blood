@@ -35,12 +35,10 @@ fn draw(mut sketch: Sketch, vars: Map<str,i64>, args: Vec<str>) -> str {
     let y = dimension(args[2], vars)
     if y.problem != "" { return y.problem.clone() }
     let n = sketch.holes.len()
+    if point_budget(sketch) == 0 { return "combined boundary exceeds $PROFILE_LIMIT points" }
     if n == 0 {
-        if sketch.points.len() >= 256 { return "profile exceeds 256 points" }
         sketch.points.push(xy(x.value, y.value))
     } else {
-        if point_budget(sketch) == 0 { return "combined boundary exceeds 512 points" }
-        if sketch.holes[n - 1].points.len() >= 256 { return "hole exceeds 256 points" }
         sketch.holes[n - 1].points.push(xy(x.value, y.value))
     }
     ""

@@ -1,0 +1,36 @@
+namespace rivet
+
+fn saw(count: u64) -> Vec<Point> {
+    let points: Vec<Point> = []
+    for i: u64 in 0..count {
+        let r = if i % 2 == 0 { 90000i64 } else { 82000i64 }
+        points.push(polar(Point {}, r, 2.0 * PI * i.to_f64() / count.to_f64()))
+    }
+    points
+}
+
+test "dense outline and hole exactly fill the profile budget" {
+    let p = cut_profile(saw(1984), [regular(Point {}, 10000, 64, 0)])
+    assert p.problem == "" && p.points.len() == 2048
+    let mesh = extrude(p, 2000)
+    let report = audit(mesh)
+    assert report.problem == "" && report.handles == 1
+    assert test_volume6(mesh) == p.twice_area * 6000
+    assert cut_profile(saw(1986), [regular(Point {}, 10000, 64, 0)]).problem.contains("2048")
+}
+
+test "alternating outlines retain intersections at vertical and shared endpoints" {
+    let path = saw(512)
+    let a = path[127]
+    path[127] = path[129]
+    path[129] = a
+    assert check_loop(path).contains("meet")
+    assert check_loop([xy(1, 0), xy(1, 2), xy(3, 2), xy(1, 1), xy(-2, 0)]).contains("meet")
+    assert check_loop(saw(2050)) != ""
+}
+
+test "a lightened rim can carry more than 512 boundary points" {
+    let src = "part rotor\ncircle 0 0 90 96\nbolts 0 0 82 48 3 12\nextrude 2"
+    let m = parse_model(src, [])
+    assert m.problem == "" && m.parts[0].topology.handles == 48
+}

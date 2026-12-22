@@ -39,7 +39,7 @@ fn touches(a: Point, b: Point, c: Point, d: Point) -> bool {
 
 fn check_loop(points: Vec<Point>) -> str {
     let n = points.len()
-    if n < 3 || n > 256 { return "a profile needs 3 to 256 points" }
+    if n < 3 || n > PROFILE_LIMIT { return "a profile needs 3 to $PROFILE_LIMIT points" }
     for p in points {
         if p.x < -LIMIT || p.x > LIMIT || p.y < -LIMIT || p.y > LIMIT || p.z != 0 {
             return "profile point outside the XY work area"
@@ -54,14 +54,8 @@ fn check_loop(points: Vec<Point>) -> str {
         let a = points[i]
         let b = points[(i + 1) % n]
         if turn(points[(i + n - 1) % n], a, b) == 0 { return "collinear corner at point ${i + 1}" }
-        for j: u64 in i + 2..n {
-            if i == 0 && j == n - 1 { continue }
-            if touches(a, b, points[j], points[(j + 1) % n]) {
-                return "profile edges ${i + 1} and ${j + 1} meet"
-            }
-        }
     }
-    ""
+    crossing_issue(points)
 }
 
 fn area_sum(points: Vec<Point>) -> i64 {

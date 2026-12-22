@@ -42,8 +42,8 @@ fn cut_profile(outline: Vec<Point>, holes: Vec<Loop>) -> Profile {
     for i: u64 in 0..holes.len() {
         let h = holes[i]
         if h.problem != "" { return Profile { problem: h.problem.clone() } }
-        if shape.points.len() + h.points.len() > 512 {
-            return Profile { problem: "combined boundary exceeds 512 points" }
+        if shape.points.len() + h.points.len() > PROFILE_LIMIT {
+            return Profile { problem: "combined boundary exceeds $PROFILE_LIMIT points" }
         }
         let bad = check_loop(h.points)
         if bad != "" { return Profile { problem: "hole ${i + 1}: $bad" } }

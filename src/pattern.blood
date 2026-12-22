@@ -3,8 +3,8 @@ namespace rivet
 fn point_budget(sketch: Sketch) -> u64 {
     let used = sketch.points.len()
     for ring in sketch.holes { used += ring.points.len() }
-    if used >= 512 { return 0 }
-    512 - used
+    if used >= PROFILE_LIMIT { return 0 }
+    PROFILE_LIMIT - used
 }
 
 fn capsule(a: Point, b: Point, radius: i64, facets: u64) -> Loop {
@@ -54,7 +54,7 @@ fn bolt_circle(mut sketch: Sketch, args: Vec<str>, vars: Map<str,i64>) -> str {
     if v[2] <= 0 || v[4] <= 0 { return "both radii must be positive" }
     let count = (v[3] / 1000).to_u64()
     let facets = (v[5] / 1000).to_u64()
-    if count * facets > point_budget(sketch) { return "bolt pattern exceeds 512 boundary points" }
+    if count * facets > point_budget(sketch) { return "bolt pattern exceeds $PROFILE_LIMIT boundary points" }
     let offset = if v.len() == 7 { v[6].to_f64() * PI / 180000.0 } else { 0.0 }
     let center = xy(v[0], v[1])
     for i: u64 in 0..count {
@@ -74,14 +74,14 @@ fn cut_statement(mut sketch: Sketch, args: Vec<str>, vars: Map<str,i64>) -> str 
     if op == "bolts" { return bolt_circle(mut sketch, args, vars) }
     if op == "hole" {
         if args.len() != 1 { return "hole must be followed by point statements" }
-        if point_budget(sketch) < 3 { return "combined boundary exceeds 512 points" }
+        if point_budget(sketch) < 3 { return "combined boundary exceeds $PROFILE_LIMIT points" }
         sketch.holes.push(Loop {})
         sketch.closed = false
         return ""
     }
     let ring = if op == "slot" { obround(args, vars) } else { circle(args, vars) }
     if ring.problem != "" { return ring.problem.clone() }
-    if ring.points.len() > point_budget(sketch) { return "combined boundary exceeds 512 points" }
+    if ring.points.len() > point_budget(sketch) { return "combined boundary exceeds $PROFILE_LIMIT points" }
     sketch.holes.push(ring)
     sketch.closed = true
     ""

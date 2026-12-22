@@ -4,21 +4,31 @@ fn in_triangle(a: Point, b: Point, c: Point, p: Point) -> bool {
     turn(a, b, p) >= 0 && turn(b, c, p) >= 0 && turn(c, a, p) >= 0
 }
 
-fn ear(points: Vec<Point>, order: Vec<u64>, next: Vec<u64>, f: Face, start: u64, end: u64) -> bool {
+fn ear(points: Vec<Point>, order: Vec<u64>, list: Candidates, f: Face) -> bool {
     let a = points[f.a]
     let b = points[f.b]
     let c = points[f.c]
     if turn(a, b, c) <= 0 { return false }
-    let i = start
-    while i != end {
+    let n = order.len()
+    let left = rank_x(smaller(a.x, smaller(b.x, c.x)), 0, n)
+    let end = rank_x(larger(a.x, larger(b.x, c.x)), n, n)
+    let low = smaller(a.y, smaller(b.y, c.y))
+    let high = larger(a.y, larger(b.y, c.y))
+    let start = lower_index(list.keys, left)
+    for k: u64 in start..n {
+        if list.keys[k] >= end { break }
+        let i = list.keys[k] % n
+        if !list.active[i] { continue }
         let d = order[i]
-        if d != f.a && d != f.b && d != f.c && in_triangle(a, b, c, points[d]) { return false }
-        i = next[i]
+        if d == f.a || d == f.b || d == f.c { continue }
+        let q = points[d]
+        if q.y >= low && q.y <= high && in_triangle(a, b, c, q) { return false }
     }
     true
 }
 
 fn triangulate(mut shape: Profile, order: Vec<u64>) {
+    let list = candidates(shape.points, order)
     let remaining = order.len()
     let next: Vec<u64> = []
     for i: u64 in 0..remaining { next.push((i + 1) % remaining) }
@@ -29,11 +39,13 @@ fn triangulate(mut shape: Profile, order: Vec<u64>) {
         let b = next[a]
         let c = next[b]
         let f = Face { a: order[a], b: order[b], c: order[c] }
-        if ear(shape.points, order, next, f, next[c], a) {
+        if ear(shape.points, order, list, f) {
             shape.cap.push(f)
             sum += turn(shape.points[f.a], shape.points[f.b], shape.points[f.c])
             remaining -= 1
             next[a] = c
+            list.active[b] = false
+            a = c
             misses = 0
         } else {
             misses += 1

@@ -1,0 +1,57 @@
+namespace rivet
+
+const PROFILE_LIMIT: u64 = 2048
+
+fn rank_x(x: i64, index: u64, count: u64) -> u64 {
+    (x + LIMIT).to_u64() * count + index
+}
+
+fn lower_index(keys: Vec<u64>, target: u64) -> u64 {
+    let low: u64 = 0
+    let high = keys.len()
+    while low < high {
+        let middle = (low + high) / 2
+        if keys[middle] < target { low = middle + 1 } else { high = middle }
+    }
+    low
+}
+
+fn crossing_issue(points: Vec<Point>) -> str {
+    let n = points.len()
+    let edges: Vec<u64> = []
+    for i: u64 in 0..n {
+        let x = smaller(points[i].x, points[(i + 1) % n].x)
+        edges.push(rank_x(x, i, n))
+    }
+    edges.sort()
+    for u: u64 in 0..n {
+        let i = edges[u] % n
+        let a = points[i]
+        let b = points[(i + 1) % n]
+        let end = rank_x(larger(a.x, b.x), n, n)
+        for v: u64 in u + 1..n {
+            if edges[v] >= end { break }
+            let j = edges[v] % n
+            if (i + 1) % n == j || (j + 1) % n == i { continue }
+            if touches(a, b, points[j], points[(j + 1) % n]) {
+                return "profile edges ${i + 1} and ${j + 1} meet"
+            }
+        }
+    }
+    ""
+}
+
+struct Candidates {
+    keys: Vec<u64> = [],
+    active: Vec<bool> = []
+}
+
+fn candidates(points: Vec<Point>, order: Vec<u64>) -> Candidates {
+    let list = Candidates {}
+    for i: u64 in 0..order.len() {
+        list.keys.push(rank_x(points[order[i]].x, i, order.len()))
+        list.active.push(true)
+    }
+    list.keys.sort()
+    list
+}

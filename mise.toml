@@ -22,3 +22,6 @@ run = "python3 tools/proof.py"
 
 [tasks.blender]
 run = "python3 tools/blenderproof.py"
+
+[tasks.drawings]
+run = "python3 tools/drawing.py"

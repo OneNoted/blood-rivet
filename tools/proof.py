@@ -4,6 +4,7 @@ import tempfile
 from pathlib import Path
 
 from geometry import closed, read_stl
+from drawing import contours
 from holes import patterns, perforated
 
 
@@ -54,3 +55,4 @@ if __name__ == "__main__":
         patterns(Path(work), run)
         perforated(Path(work), run)
         check_errors(Path(work))
+        contours(Path(work), run)

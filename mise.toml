@@ -25,3 +25,6 @@ run = "python3 tools/blenderproof.py"
 
 [tasks.drawings]
 run = "python3 tools/drawing.py"
+
+[tasks.assembly]
+run = "python3 tools/assembly.py"

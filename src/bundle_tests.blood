@@ -1,0 +1,33 @@
+namespace rivet
+
+test "draft applies overrides at their declared lines without flattening dimensions" {
+    let source = "param a 2\nparam b a*2\nrequire a > 0 Positive length\n${peg_source()}place p peg a b 0\nmotor alpha 0 -45 45\ndrive p alpha 1 1\n"
+    let m = parse_model(source, ["alpha=-22.25", "a=4"])
+    assert m.problem == ""
+    let draft = draft_source(source, m.params.overrides)
+    assert draft.starts_with("param a 4.000\nparam b a*2\n")
+    assert draft.contains("motor alpha -22.250 -45 45\n")
+    let reopened = parse_model(draft, [])
+    assert reopened.problem == ""
+    assert scene(reopened).text == scene(m).text
+    assert draft_source(source, []) == source
+}
+
+test "model text remains inert across script and template boundaries" {
+    let source = "require 1 == 1 </script>@STYLE@ & π\n${peg_source()}"
+    let m = parse_model(source, [])
+    let out = bundle("@STYLE@|@SCENE@|@SOURCE@|@SCRIPTS@", "style", "scripts", source, m)
+    assert out.problem == "" && out.text.starts_with("style|") && out.text.ends_with("|scripts")
+    assert !out.text.contains("</script>") && !out.text.contains("@STYLE@")
+    assert out.text.contains("cf80")
+    assert source_hex("é<>\n") == "c3a93c3e0a"
+}
+
+test "view uses fresh outputs and rejects incomplete assembly or templates" {
+    let job = request(["view", "input.riv", "draft.html", "time=18"])
+    assert job.problem == "" && job.output == "draft.html" && job.overrides.len() == 1
+    assert request(["view", "in"]).problem != ""
+    assert request(["view", "in", "out", "--part=x"]).problem != ""
+    assert bundle("missing", "style", "scripts", peg_source(), parse_model(peg_source(), [])).problem != ""
+    assert bundle("@STYLE@|@SCENE@|@SOURCE@|@SCRIPTS@", "style", "scripts", "", pair_model()).problem.contains("place")
+}

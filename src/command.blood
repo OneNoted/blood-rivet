@@ -7,7 +7,7 @@ fn report_command(cmd: str) -> bool {
         || cmd == "bom" || cmd == "check" || cmd == "placements" || cmd == "mesh" || cmd == "gears"
 }
 
-fn file_command(cmd: str) -> bool { cmd == "plate" || cmd == "scene" || part_writer(cmd) }
+fn file_command(cmd: str) -> bool { cmd == "view" || cmd == "plate" || cmd == "scene" || part_writer(cmd) }
 
 fn local_selector(cmd: str) -> bool { part_writer(cmd) || cmd == "section" }
 
@@ -74,7 +74,7 @@ fn model_command(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails
     if job.problem != "" { std.sys.Stdio.eprintln(job.problem); return 2u8 }
     let source = std.sys.Fs.read_text(job.input)?
     let model = parse_model(source, job.overrides)
-    let out = produce(job, model)
+    let out = if job.command == "view" { studio(source, model)? } else { produce(job, model) }
     if out.problem != "" {
         std.sys.Stdio.eprintln("${job.input}: ${out.problem}")
         return 2u8

@@ -52,6 +52,7 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { std
     std.sys.Stdio.println("  plate INPUT.riv SHEET.svg x|y OFFSET [NAME=VALUE ...]")
     std.sys.Stdio.println("  slice INPUT.riv x|y OFFSET [NAME=VALUE ...]")
     std.sys.Stdio.println("  section INPUT.riv x|y OFFSET [NAME=VALUE ...]")
+    std.sys.Stdio.println("  step INPUT.riv OUTPUT.step [NAME=VALUE ...]")
     std.sys.Stdio.println("  stl INPUT.riv OUTPUT.stl [NAME=VALUE ...]")
     std.sys.Stdio.println("  bstl INPUT.riv OUTPUT.stl [NAME=VALUE ...]  (binary)")
     std.sys.Stdio.println("  obj INPUT.riv OUTPUT.obj [NAME=VALUE ...]")
@@ -59,7 +60,7 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { std
     std.sys.Stdio.println("  cut INPUT.riv OUTPUT.svg [NAME=VALUE ...]")
     std.sys.Stdio.println("  dxf INPUT.riv OUTPUT.dxf [NAME=VALUE ...]")
     std.sys.Stdio.println("  stock WIDTH DEPTH HEIGHT [OUTPUT.stl]")
-    std.sys.Stdio.println("Use --part=NAME to select a local part for section, stl, bstl, obj, draw, cut or dxf.")
+    std.sys.Stdio.println("Use --part=NAME to select a local part for section, step, stl, bstl, obj, draw, cut or dxf.")
     std.sys.Stdio.println("STL and OBJ export all placements by default. Use --instance=NAME to isolate one.")
     std.sys.Stdio.println("Dimensions use millimetres on a 0.001 mm grid.")
     if args.len() == 0 || (args.len() == 1 && args[0] == "--help") { 0u8 } else { 2u8 }

@@ -1,0 +1,91 @@
+namespace rivet
+
+copy struct Corner { point: Point, location: u64, vertex: u64 }
+
+fn corner(mut file: Step, point: Point) -> Corner {
+    let location = step_point(mut file, point)
+    let vertex = entity(mut file, "VERTEX_POINT('',#$location)")
+    Corner { point: point, location: location, vertex: vertex }
+}
+
+fn straight_edge(mut file: Step, start: Corner, end: Corner) -> u64 {
+    let d = step_direction(mut file, difference(end.point, start.point))
+    let vector = entity(mut file, "VECTOR('',#$d,1.)")
+    let line = entity(mut file, "LINE('',#${start.location},#$vector)")
+    entity(mut file, "EDGE_CURVE('',#${start.vertex},#${end.vertex},#$line,.T.)")
+}
+
+fn directed_edge(mut file: Step, edge: u64, forward: bool) -> u64 {
+    let orientation = if forward { ".T." } else { ".F." }
+    entity(mut file, "ORIENTED_EDGE('',*,*,#$edge,$orientation)")
+}
+
+fn face_boundary(mut file: Step, edges: Vec<u64>, outer: bool) -> u64 {
+    let path = entity(mut file, "EDGE_LOOP('',${refs(edges)})")
+    let tag = if outer { "FACE_OUTER_BOUND" } else { "FACE_BOUND" }
+    entity(mut file, "$tag('',#$path,.T.)")
+}
+
+fn planar_face(mut file: Step, bounds: Vec<u64>, base: u64, normal_axis: Point, ref_axis: Point) -> u64 {
+    let axis = step_direction(mut file, normal_axis)
+    let refdir = step_direction(mut file, ref_axis)
+    let frame = frame3(mut file, base, axis, refdir)
+    let plane = entity(mut file, "PLANE('',#$frame)")
+    entity(mut file, "ADVANCED_FACE('',${refs(bounds)},#$plane,.T.)")
+}
+
+struct ShellFaces {
+    sides: Vec<u64> = [],
+    bottom: Vec<u64> = [],
+    top: Vec<u64> = []
+}
+
+fn wall_ring(mut file: Step, mut shell: ShellFaces, shape: Profile, height: i64, ring: u64) {
+    let lower: Vec<Corner> = []
+    let upper: Vec<Corner> = []
+    let rises: Vec<u64> = []
+    for i: u64 in shape.bounds[ring]..shape.bounds[ring + 1] {
+        let p = shape.points[i]
+        let a = corner(mut file, p)
+        let b = corner(mut file, Point { x: p.x, y: p.y, z: height })
+        lower.push(a)
+        upper.push(b)
+        rises.push(straight_edge(mut file, a, b))
+    }
+    let low: Vec<u64> = []
+    let high: Vec<u64> = []
+    let n = lower.len()
+    for i: u64 in 0..n {
+        let j = (i + 1) % n
+        let a = straight_edge(mut file, lower[i], lower[j])
+        let b = straight_edge(mut file, upper[i], upper[j])
+        low.push(a)
+        high.push(directed_edge(mut file, b, true))
+        let loop: Vec<u64> = []
+        loop.push(directed_edge(mut file, a, true))
+        loop.push(directed_edge(mut file, rises[j], true))
+        loop.push(directed_edge(mut file, b, false))
+        loop.push(directed_edge(mut file, rises[i], false))
+        let bound = face_boundary(mut file, loop, true)
+        let x = difference(lower[j].point, lower[i].point)
+        shell.sides.push(planar_face(mut file, [bound], lower[i].location, xy(x.y, -x.x), x))
+    }
+    let reverse: Vec<u64> = []
+    for i: u64 in 0..n { reverse.push(directed_edge(mut file, low[n - i - 1], false)) }
+    shell.bottom.push(face_boundary(mut file, reverse, ring == 0))
+    shell.top.push(face_boundary(mut file, high, ring == 0))
+}
+
+fn step_solid(mut file: Step, part: Part) -> u64 {
+    let shell = ShellFaces {}
+    for ring: u64 in 0..part.shape.bounds.len() - 1 {
+        wall_ring(mut file, mut shell, part.shape, part.height, ring)
+    }
+    let base = step_point(mut file, Point {})
+    let roof = step_point(mut file, Point { z: part.height })
+    let x = xy(1000, 0)
+    shell.sides.push(planar_face(mut file, shell.bottom, base, Point { z: -1000 }, x))
+    shell.sides.push(planar_face(mut file, shell.top, roof, Point { z: 1000 }, x))
+    let body = entity(mut file, "CLOSED_SHELL('',${refs(shell.sides)})")
+    entity(mut file, "MANIFOLD_SOLID_BREP('${part.name}',#$body)")
+}

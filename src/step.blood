@@ -1,0 +1,84 @@
+namespace rivet
+
+struct Step {
+    text: str = "",
+    count: u64 = 0,
+    product_context: u64 = 0,
+    part_context: u64 = 0,
+    units: u64 = 0,
+    origin: u64 = 0
+}
+
+fn entity(mut file: Step, record: str) -> u64 {
+    file.count += 1
+    file.text.push("#${file.count}=$record;\n")
+    file.count
+}
+
+fn refs(items: Vec<u64>) -> str {
+    let list = "("
+    for i: u64 in 0..items.len() {
+        if i > 0 { list.push(if i % 8 == 0 { ",\n" } else { "," }) }
+        list.push("#${items[i]}")
+    }
+    list.push(")")
+    list
+}
+
+fn step_point(mut file: Step, p: Point) -> u64 {
+    entity(mut file, "CARTESIAN_POINT('',(${mm(p.x)},${mm(p.y)},${mm(p.z)}))")
+}
+
+fn step_direction(mut file: Step, p: Point) -> u64 {
+    entity(mut file, "DIRECTION('',(${mm(p.x)},${mm(p.y)},${mm(p.z)}))")
+}
+
+fn frame3(mut file: Step, location: u64, axis: u64, reference: u64) -> u64 {
+    entity(mut file, "AXIS2_PLACEMENT_3D('',#$location,#$axis,#$reference)")
+}
+
+fn start_step(name: str) -> Step {
+    let file = Step {}
+    file.text.push("ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('Planar solids'),'2;1');\n")
+    file.text.push("FILE_NAME('$name','2000-01-01T00:00:00',(''),(''),'','','');\n")
+    file.text.push("FILE_SCHEMA(('AUTOMOTIVE_DESIGN'));\nENDSEC;\nDATA;\n")
+    let application = entity(mut file, "APPLICATION_CONTEXT('core data for automotive mechanical design processes')")
+    let _ = entity(mut file, "APPLICATION_PROTOCOL_DEFINITION('international standard','automotive_design',2000,#$application)")
+    file.product_context = entity(mut file, "PRODUCT_CONTEXT('',#$application,'mechanical')")
+    file.part_context = entity(mut file, "PRODUCT_DEFINITION_CONTEXT('part definition',#$application,'design')")
+    let unit = entity(mut file, "(LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.))")
+    let rad = entity(mut file, "(NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($,.RADIAN.))")
+    let sr = entity(mut file, "(NAMED_UNIT(*) SI_UNIT($,.STERADIAN.) SOLID_ANGLE_UNIT())")
+    let accuracy = entity(mut file, "UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.E-7),#$unit,'distance_accuracy_value','')")
+    let context = "(GEOMETRIC_REPRESENTATION_CONTEXT(3)\nGLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#$accuracy))\n"
+    context.push("GLOBAL_UNIT_ASSIGNED_CONTEXT((#$unit,#$rad,#$sr)) REPRESENTATION_CONTEXT('',''))")
+    file.units = entity(mut file, context)
+    let zero = step_point(mut file, Point {})
+    let up = step_direction(mut file, Point { z: 1000 })
+    let right = step_direction(mut file, xy(1000, 0))
+    file.origin = frame3(mut file, zero, up, right)
+    file
+}
+
+fn step_product(mut file: Step, name: str, representation: u64) -> u64 {
+    let context = file.product_context
+    let part = file.part_context
+    let product = entity(mut file, "PRODUCT('$name','$name','',(#$context))")
+    let _ = entity(mut file, "PRODUCT_RELATED_PRODUCT_CATEGORY('part',$,(#$product))")
+    let version = entity(mut file, "PRODUCT_DEFINITION_FORMATION('','',#$product)")
+    let definition = entity(mut file, "PRODUCT_DEFINITION('design','',#$version,#$part)")
+    let shape = entity(mut file, "PRODUCT_DEFINITION_SHAPE('','',#$definition)")
+    let _ = entity(mut file, "SHAPE_DEFINITION_REPRESENTATION(#$shape,#$representation)")
+    definition
+}
+
+fn step_part(part: Part) -> Output {
+    let file = start_step(part.name)
+    let body = step_solid(mut file, part)
+    let axes = file.origin
+    let units = file.units
+    let rep = entity(mut file, "ADVANCED_BREP_SHAPE_REPRESENTATION('',(#$axes,#$body),#$units)")
+    let _ = step_product(mut file, part.name, rep)
+    file.text.push("ENDSEC;\nEND-ISO-10303-21;\n")
+    Output { text: file.text }
+}

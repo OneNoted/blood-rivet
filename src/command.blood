@@ -14,10 +14,11 @@ fn local_selector(cmd: str) -> bool { part_writer(cmd) || cmd == "section" || cm
 fn mesh_writer(cmd: str) -> bool { cmd == "obj" || cmd == "stl" || cmd == "bstl" }
 
 fn part_writer(cmd: str) -> bool {
-    cmd == "draw" || mesh_writer(cmd) || cmd == "cut" || cmd == "dxf"
+    cmd == "draw" || cmd == "step" || mesh_writer(cmd) || cmd == "cut" || cmd == "dxf"
 }
 
 fn part_output(cmd: str, part: Part, params: Parameters) -> Output {
+    if cmd == "step" { return step_part(part) }
     if cmd == "bstl" { return binary_stl(part.mesh) }
     if cmd == "stl" { return stl(part.mesh) }
     if cmd == "obj" { return Output { text: object_group(part.mesh, part.name, 0) } }

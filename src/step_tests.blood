@@ -1,0 +1,26 @@
+namespace rivet
+
+test "a pierced diamond has two planar caps, eight wall planes and no triangulation seams" {
+    let source = step_part(pierced()).text
+    assert source.starts_with("ISO-10303-21;\nHEADER;")
+    assert source.ends_with("END-ISO-10303-21;\n")
+    assert source.contains("SI_UNIT(.MILLI.,.METRE.)")
+    assert source.contains("MANIFOLD_SOLID_BREP('disk'")
+    assert source.split("=ADVANCED_FACE(").len() == 11
+    assert source.split("=FACE_OUTER_BOUND(").len() == 11
+    assert source.split("=FACE_BOUND(").len() == 3
+    assert source.split("=VERTEX_POINT(").len() == 17
+    assert source.split("=EDGE_CURVE(").len() == 25
+    assert source.split("=ORIENTED_EDGE(").len() == 49
+    assert source.contains("(-4.000,3.000,1.000)")
+}
+
+test "select one definition in a part library and preserve the micron grid" {
+    let a = "part blade\npoint -1.002 0\npoint 3.001 -0.5\npoint 0 5\nextrude 0.001\n"
+    let m = parse_model("$a${peg_source()}", [])
+    let job = request(["step", "lib", "local.stp", "--part=blade"])
+    assert job.problem == "" && m.problem == ""
+    let out = produce(job, m)
+    assert out.problem == "" && out.text.contains("(-1.002,0.000,0.001)")
+    assert out.text.contains("PRODUCT('blade','blade'") && !out.text.contains("'peg'")
+}

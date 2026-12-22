@@ -59,6 +59,17 @@ mise run run -- stl examples/adjuster.riv arm.stl length=102 slotRadius=4
 
 The [profile guide](docs/releases/v0.2.0.md) covers faceted circles, capsules, polygon holes, bores, slots and radial bolt patterns. The examples use radii throughout.
 
+## Draw, section and cut
+
+```sh
+mise run run -- draw examples/flange.riv flange-sheet.svg
+mise run run -- section examples/flange.riv y 0
+mise run run -- cut examples/adjuster.riv arm.svg
+mise run run -- dxf examples/adjuster.riv arm.dxf
+```
+
+The [drawing guide](docs/releases/v0.3.0.md) covers the A4 plan and section, CSV intervals and actual-size profiles. The optional `mise run drawings` check uses rsvg-convert, qpdf and pdftotext to inspect a vector print.
+
 ## Verify the mesh
 
 ```sh

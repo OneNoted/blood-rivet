@@ -1,0 +1,35 @@
+namespace rivet
+
+test "dimensions keep three decimal places and signed submillimetres" {
+    assert length("1").um == 1000
+    assert length("-0.009").um == -9
+    assert length("3.4").um == 3400
+    assert length("1000.000").um == LIMIT
+    assert length("-1000").um == -LIMIT
+    assert length("0").valid && mm(-9) == "-0.009"
+    assert mm(length("-0.000").um) == "0.000"
+}
+
+test "reject ambiguous, excessive and off-grid dimensions" {
+    for s in ["", "-", ".", ".1", "1.", "5.0000", "1.2.3", "1000.001", "-1001", "2e3", "1mm", "999999999999999999999"] {
+        assert !length(s).valid
+    }
+}
+
+test "billet normals point outward and stock must have positive volume" {
+    let m = billet(Point { x: 2, y: 3, z: 4 })
+    assert m.vertices.len() == 8 && m.faces.len() == 12
+    assert normal(m, m.faces[0]).z == -6
+    assert normal(m, m.faces[2]).z == 6
+    assert normal(m, m.faces[4]).y == -8
+    assert normal(m, m.faces[6]).x == 12
+    assert normal(m, m.faces[8]).y == 8
+    assert normal(m, m.faces[10]).x == -12
+    assert billet(Point { x: 1, y: 3 }).problem != ""
+    assert billet(Point { x: LIMIT + 1, y: 1, z: 1 }).problem != ""
+}
+
+test "stock volume preserves a cubic micrometre up to a cubic metre" {
+    assert stock_report(Point { x: 1, y: 1, z: 1 }).contains("area_mm2=0.000006 volume_mm3=0.000000001")
+    assert stock_report(Point { x: LIMIT, y: LIMIT, z: LIMIT }).contains("volume_mm3=1000000000.000000000")
+}

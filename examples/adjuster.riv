@@ -1,0 +1,15 @@
+param length 96
+param stock 4
+param endRadius 12
+param slotRadius 3
+param pivotRadius 5
+let start length/3
+require start > pivotRadius+slotRadius Keep the pivot separate from the slot
+require endRadius > pivotRadius Leave material around the pivot
+require endRadius > slotRadius Leave material around the slot
+
+part adjuster
+capsule 0 0 length 0 endRadius 48
+bore 0 0 pivotRadius 32
+slot start 0 length 0 slotRadius 32
+extrude stock

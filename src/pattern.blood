@@ -1,0 +1,88 @@
+namespace rivet
+
+fn point_budget(sketch: Sketch) -> u64 {
+    let used = sketch.points.len()
+    for ring in sketch.holes { used += ring.points.len() }
+    if used >= 512 { return 0 }
+    512 - used
+}
+
+fn capsule(a: Point, b: Point, radius: i64, facets: u64) -> Loop {
+    if radius <= 0 { return Loop { problem: "slot radius must be positive" } }
+    if facets < 4 || facets > 254 || facets % 2 != 0 {
+        return Loop { problem: "use an even count of 4 to 254 arc facets" }
+    }
+    let delta = difference(b, a)
+    let span = magnitude(delta)
+    if span == 0.0 { return Loop { problem: "slot centers coincide" } }
+    let ux = delta.x.to_f64() / span
+    let uy = delta.y.to_f64() / span
+    let r = radius.to_f64()
+    let ring = Loop {}
+    let half = facets / 2
+    for i: u64 in 0..half + 1 {
+        let angle = PI * i.to_f64() / half.to_f64()
+        let along = angle.sin() * r
+        let across = angle.cos() * r
+        let dx = rounded(ux * along + uy * across)
+        let dy = rounded(uy * along - ux * across)
+        ring.points.push(xy(b.x + dx, b.y + dy))
+    }
+    for i: u64 in 0..half + 1 {
+        let p = ring.points[i]
+        ring.points.push(xy(a.x + b.x - p.x, a.y + b.y - p.y))
+    }
+    ring
+}
+
+fn obround(args: Vec<str>, vars: Map<str,i64>) -> Loop {
+    if args.len() != 7 { return Loop { problem: "expected ${args[0]} X1 Y1 X2 Y2 RADIUS FACETS" } }
+    let dims = arguments(args, 1, vars)
+    if dims.problem != "" { return Loop { problem: dims.problem.clone() } }
+    let v = dims.values
+    if v[5] < 0 || v[5] % 1000 != 0 { return Loop { problem: "expected an integer facet count" } }
+    capsule(xy(v[0], v[1]), xy(v[2], v[3]), v[4], (v[5] / 1000).to_u64())
+}
+
+fn bolt_circle(mut sketch: Sketch, args: Vec<str>, vars: Map<str,i64>) -> str {
+    if args.len() != 7 && args.len() != 8 { return "expected bolts X Y PITCH_RADIUS COUNT HOLE_RADIUS FACETS [ANGLE]" }
+    let dims = arguments(args, 1, vars)
+    if dims.problem != "" { return dims.problem.clone() }
+    let v = dims.values
+    if v[3] < 2000 || v[3] % 1000 != 0 { return "expected a whole number of at least two holes" }
+    if v[5] < 3000 || v[5] > 256000 || v[5] % 1000 != 0 { return "expected 3 to 256 facets" }
+    if v[2] <= 0 || v[4] <= 0 { return "both radii must be positive" }
+    let count = (v[3] / 1000).to_u64()
+    let facets = (v[5] / 1000).to_u64()
+    if count * facets > point_budget(sketch) { return "bolt pattern exceeds 512 boundary points" }
+    let offset = if v.len() == 7 { v[6].to_f64() * PI / 180000.0 } else { 0.0 }
+    let center = xy(v[0], v[1])
+    for i: u64 in 0..count {
+        let angle = offset + 2.0 * PI * i.to_f64() / count.to_f64()
+        let position = polar(center, v[2], angle)
+        sketch.holes.push(regular(position, v[4], facets, 0))
+    }
+    sketch.closed = true
+    ""
+}
+
+fn cut_statement(mut sketch: Sketch, args: Vec<str>, vars: Map<str,i64>) -> str {
+    if sketch.points.len() < 3 { return "complete the outer profile before adding holes" }
+    let n = sketch.holes.len()
+    if n > 0 && sketch.holes[n - 1].points.len() < 3 { return "finish the previous hole first" }
+    let op = args[0]
+    if op == "bolts" { return bolt_circle(mut sketch, args, vars) }
+    if op == "hole" {
+        if args.len() != 1 { return "hole must be followed by point statements" }
+        if point_budget(sketch) < 3 { return "combined boundary exceeds 512 points" }
+        sketch.holes.push(Loop {})
+        sketch.closed = false
+        return ""
+    }
+    let ring = if op == "slot" { obround(args, vars) } else { circle(args, vars) }
+    if ring.problem != "" { return ring.problem.clone() }
+    if ring.points.len() > point_budget(sketch) { return "combined boundary exceeds 512 points" }
+    sketch.holes.push(ring)
+    sketch.closed = true
+    ""
+}

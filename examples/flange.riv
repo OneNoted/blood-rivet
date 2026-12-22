@@ -9,8 +9,5 @@ require pitch+drill < radius Allow space around the rim
 part flange
 circle 0 0 radius 64
 bore 0 0 boreRadius 32
-bore pitch 0 drill 16
-bore 0 pitch drill 16
-bore -pitch 0 drill 16
-bore 0 -pitch drill 16
+bolts 0 0 pitch 4 drill 16
 extrude thickness

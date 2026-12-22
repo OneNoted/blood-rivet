@@ -78,3 +78,15 @@ mise run blender
 ```
 
 The Python check reads the generated triangle files, pairs edges in opposite directions and compares signed volume against a separate stock calculation. The optional second check requires Blender with its STL importer on PATH. It runs headlessly with factory settings. No reference meshes or third-party packages are required.
+
+## Assemble and inspect
+
+```sh
+mise run run -- bom examples/indicator.riv
+mise run run -- clash examples/indicator.riv angle=125
+mise run run -- obj examples/indicator.riv indicator.obj angle=125
+mise run run -- stl examples/indicator.riv hand.stl --part=hand
+mise run assembly
+```
+
+The [assembly guide](docs/releases/v0.4.0.md) covers placement, selection and clearance checks. The indicator has five named objects including two copies of the same washer. The Blender check also imports the OBJ assembly with Y forward and Z up.

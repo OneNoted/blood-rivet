@@ -45,3 +45,14 @@ def indicator():
 
 
 indicator()
+
+
+def write_pair():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.mesh.primitive_cube_add(size=2, location=(20, -40, 6), scale=(3, 4, 1))
+    bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=8, depth=4, location=(-20, 1, -3))
+    path = Path(sys.argv[-1]) / "pair.stl"
+    bpy.ops.wm.stl_export(filepath=str(path), ascii_format=False)
+
+
+write_pair()

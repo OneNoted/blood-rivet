@@ -47,3 +47,6 @@ run = "python3 tools/studio.py"
 
 [tasks.clock]
 run = "python3 tools/clock.py"
+
+[tasks.stl]
+run = "python3 tools/stlproof.py"

@@ -15,6 +15,7 @@ struct Model {
 }
 
 struct Sketch {
+    closed: bool = false,
     name: str = "",
     line: u64 = 0,
     points: Vec<Point> = []
@@ -48,13 +49,24 @@ fn finish_part(mut model: Model, sketch: Sketch, args: Vec<str>) -> str {
 fn statement(mut model: Model, mut sketch: Sketch, args: Vec<str>, line: u64) -> str {
     let op = args[0]
     if sketch.name != "" {
-        if op == "point" { return draw(mut sketch, model.params.values, args) }
+        if op == "circle" {
+            if sketch.points.len() != 0 { return "circle requires an empty profile" }
+            let ring = circle(args, model.params.values)
+            if ring.problem != "" { return ring.problem.clone() }
+            sketch.points = ring.points
+            sketch.closed = true
+            return ""
+        }
+        if op == "point" {
+            if sketch.closed { return "profile already closed" }
+            return draw(mut sketch, model.params.values, args)
+        }
         if op == "extrude" {
             let problem = finish_part(mut model, sketch, args)
             sketch = Sketch {}
             return problem
         }
-        return "expected point or extrude inside ${sketch.name}"
+        return "expected point, circle or extrude inside ${sketch.name}"
     }
     if model.parts.len() > 0 { return "unexpected statement after completed part" }
     if op == "require" { return requirement(args, model.params.values) }

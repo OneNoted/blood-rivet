@@ -1,0 +1,52 @@
+namespace rivet
+
+const PI: f64 = 3.141592653589793
+
+struct Arguments { values: Vec<i64> = [], problem: str = "" }
+struct Loop { points: Vec<Point> = [], problem: str = "" }
+
+fn arguments(args: Vec<str>, start: u64, vars: Map<str,i64>) -> Arguments {
+    let result = Arguments {}
+    for i: u64 in start..args.len() {
+        let d = dimension(args[i], vars)
+        if d.problem != "" {
+            result.problem = "${args[i]}: ${d.problem}"
+            return result
+        }
+        result.values.push(d.value)
+    }
+    result
+}
+
+fn polar(center: Point, radius: i64, angle: f64) -> Point {
+    xy(center.x + rounded(radius.to_f64() * angle.cos()), center.y + rounded(radius.to_f64() * angle.sin()))
+}
+
+fn regular(center: Point, radius: i64, count: u64, phase: i64) -> Loop {
+    if radius <= 0 || radius > LIMIT { return Loop { problem: "radius must be positive" } }
+    if count < 3 || count > 256 { return Loop { problem: "expected 3 to 256 facets" } }
+    let ring = Loop {}
+    let offset = (phase % 360000).to_f64() * PI / 180000.0
+    for i: u64 in 0..count {
+        let angle = offset + 2.0 * PI * i.to_f64() / count.to_f64()
+        if count % 2 == 0 && i >= count / 2 {
+            let other = ring.points[i - count / 2]
+            ring.points.push(xy(2 * center.x - other.x, 2 * center.y - other.y))
+        } else {
+            ring.points.push(polar(center, radius, angle))
+        }
+    }
+    ring
+}
+
+fn circle(args: Vec<str>, vars: Map<str,i64>) -> Loop {
+    if args.len() < 5 || args.len() > 6 {
+        return Loop { problem: "expected ${args[0]} X Y RADIUS FACETS [ANGLE]" }
+    }
+    let parsed = arguments(args, 1, vars)
+    if parsed.problem != "" { return Loop { problem: parsed.problem.clone() } }
+    let v = parsed.values
+    if v[3] % 1000 != 0 || v[3] < 0 { return Loop { problem: "expected an integer facet count" } }
+    let angle = if v.len() == 4 { 0i64 } else { v[4] }
+    regular(xy(v[0], v[1]), v[2], (v[3] / 1000).to_u64(), angle)
+}

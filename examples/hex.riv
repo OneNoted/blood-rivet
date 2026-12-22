@@ -1,0 +1,6 @@
+param radius 12
+param facets 6
+param stock 4
+part hex
+circle 0 0 radius facets 180/facets
+extrude stock

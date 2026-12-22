@@ -30,6 +30,9 @@ fn part_output(cmd: str, part: Part, params: Parameters) -> Output {
 
 fn produce(job: Request, model: Model) -> Output {
     if model.problem != "" { return Output { problem: model.problem.clone() } }
+    if job.command == "step" && job.part == "" && (model.instances.len() > 0 || job.instance != "") {
+        return step_assembly(model, job.instance)
+    }
     if job.command == "sheet" || job.command == "map" { return sheet_cut(model, job) }
     if job.command == "nest" { return nest_report(model, job.run) }
     if job.command == "scene" { return scene(model, job) }

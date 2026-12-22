@@ -72,13 +72,20 @@ fn step_product(mut file: Step, name: str, representation: u64) -> u64 {
     definition
 }
 
-fn step_part(part: Part) -> Output {
-    let file = start_step(part.name)
+copy struct Product { definition: u64 = 0, representation: u64 = 0 }
+
+fn step_definition(mut file: Step, part: Part) -> Product {
     let body = step_solid(mut file, part)
     let axes = file.origin
     let units = file.units
     let rep = entity(mut file, "ADVANCED_BREP_SHAPE_REPRESENTATION('',(#$axes,#$body),#$units)")
-    let _ = step_product(mut file, part.name, rep)
+    let id = step_product(mut file, part.name, rep)
+    Product { definition: id, representation: rep }
+}
+
+fn step_part(part: Part) -> Output {
+    let file = start_step(part.name)
+    let _ = step_definition(mut file, part)
     file.text.push("ENDSEC;\nEND-ISO-10303-21;\n")
     Output { text: file.text }
 }

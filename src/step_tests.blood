@@ -24,3 +24,33 @@ test "select one definition in a part library and preserve the micron grid" {
     assert out.problem == "" && out.text.contains("(-1.002,0.000,0.001)")
     assert out.text.contains("PRODUCT('blade','blade'") && !out.text.contains("'peg'")
 }
+
+fn paired_pegs() -> Model {
+    let source = "design Locator\n${peg_source()}part unused\ncircle 0 0 3 8\nextrude 2\n"
+    source.push("place pinA peg 10 5 0 30\nplace pinB peg -5 0 8 -90")
+    parse_model(source, [])
+}
+
+test "STEP uses one definition and two differently posed occurrences" {
+    let model = paired_pegs()
+    let job = request(["step", "lib", "assembly.step"])
+    let out = produce(job, model)
+    assert job.problem == "" && model.problem == "" && out.problem == ""
+    assert out.text.contains("PRODUCT('Locator'") && !out.text.contains("unused")
+    assert out.text.split("=MANIFOLD_SOLID_BREP(").len() == 2
+    assert out.text.split("=NEXT_ASSEMBLY_USAGE_OCCURRENCE(").len() == 3
+    assert out.text.split("=ITEM_DEFINED_TRANSFORMATION(").len() == 3
+    assert out.text.contains("(0.866025403784,0.500000000000,0.)")
+    assert out.text.contains("(10.000,5.000,0.000)") && out.text.contains("(-5.000,0.000,8.000)")
+}
+
+test "isolate one occurrence without losing its frame" {
+    let job = request(["step", "lib", "solo.step", "--instance=pinB"])
+    let out = produce(job, paired_pegs())
+    assert job.problem == "" && out.problem == ""
+    assert out.text.contains("'pinB'") && !out.text.contains("'pinA'")
+    assert out.text.contains("(-5.000,0.000,8.000)")
+    job.instance = "unknown"
+    assert produce(job, paired_pegs()).problem.contains("unknown instance")
+    assert produce(job, parse_model(peg_source(), [])).problem.contains("unknown instance")
+}

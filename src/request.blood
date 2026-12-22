@@ -108,7 +108,7 @@ fn request(args: Vec<str>) -> Request {
             job.part = pair.after.clone()
         } else if arg.starts_with("--instance=") {
             let pair = arg.split_once("=") ?? break
-            if !identifier(pair.after) || job.part != "" || job.instance != "" || !mesh_writer(job.command) {
+            if !identifier(pair.after) || job.part != "" || job.instance != "" || (!mesh_writer(job.command) && job.command != "step") {
                 return Request { problem: "invalid or misplaced --instance option" }
             }
             job.instance = pair.after.clone()

@@ -29,6 +29,10 @@ fn json_faces(mesh: Mesh) -> str {
 fn json_part(p: Part) -> str {
     let text = "{\"name\":\"${p.name}\",\"line\":${p.line},\"height\":${p.height}"
     text.push(",\"volume_mm3\":${half_units(p.shape.twice_area * p.height, 9)}")
+    if p.material.name != "" {
+        text.push(",\"material\":\"${p.material.name}\",\"color\":\"${p.material.color}\"")
+        text.push(",\"mass_g\":${six_places(grams(p))}")
+    }
     text.push(",\"teeth\":${p.gear.teeth},\"bounds\":[")
     for i: u64 in 0..p.shape.bounds.len() {
         if i > 0 { text.push(",") }

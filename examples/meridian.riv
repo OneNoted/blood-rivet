@@ -26,7 +26,15 @@ require transferTeeth/minuteTeeth*hourTeeth/returnTeeth == 12 Preserve twelve ho
 require tube > axleFit+1 Leave material in the sleeve
 require fit > 0 Clear the rotating shafts
 
+material slate 2.7 465B70
+material brass 8.5 D9A856
+material bronze 8.7 C07445
+material steel 7.8 98B3CA
+material nickel 8.9 DDECF2
+material blued 7.8 3377A4
+
 part bridge
+use slate
 capsule -5 0 52 0 68 64
 bore 0 0 axleFit 32
 bore centers 0 arbor 32
@@ -48,26 +56,31 @@ datum chapter 0 0 plateStock+deck
 extrude plateStock
 
 part standoff
+use steel
 circle 0 0 4 24
 bore 0 0 2 20
 extrude postHeight
 
 part screw
+use steel
 circle 0 0 2 20
 datum under 0 0 plateStock
 datum cap 0 0 plateStock+deck+faceStock
 extrude plateStock+deck+faceStock
 
 part head
+use nickel
 circle 0 0 3 24
 bore 0 0 1.4 6 30
 extrude 0.75
 
 part spindle
+use steel
 circle 0 0 arbor 32
 extrude plateStock+deck
 
 part minuteWheel
+use brass
 gear 0 0 inputModule minuteTeeth trim 4
 bore 0 0 arbor 32
 bolts 0 0 9 6 2 12
@@ -75,6 +88,7 @@ datum stem 0 0 rear-lowerZ
 extrude toothStock
 
 part compoundWheel
+use brass
 gear 0 0 inputModule transferTeeth trim 4 180/transferTeeth
 bore 0 0 axleFit 32
 bore 7 0 1.06 16
@@ -87,6 +101,7 @@ datum right 7 0 0
 extrude toothStock
 
 part pinion
+use bronze
 gear 0 0 returnModule returnTeeth trim 4
 bore 0 0 axleFit 32
 bore 7 0 1.06 16
@@ -94,32 +109,38 @@ bore -7 0 1.06 16
 extrude toothStock
 
 part dowel
+use steel
 circle 0 0 1 16
 extrude 2*toothStock+fit
 
 part shim
+use steel
 circle 0 0 5 32
 bore 0 0 axleFit 32
 extrude fit
 
 part hourWheel
+use bronze
 gear 0 0 returnModule hourTeeth trim 4 180/hourTeeth
 bore 0 0 tube 32
 windows 0 0 11 42 8 35 12 22.5
 extrude toothStock
 
 part cannon
+use blued
 circle 0 0 tube 32
 bore 0 0 axleFit 32
 datum shortHand 0 0 shortZ-upperZ
 extrude shortZ+handStock-upperZ
 
 part arborRod
+use steel
 circle 0 0 arbor 32
 datum longHand 0 0 longZ-rear
 extrude longZ+handStock-rear
 
 part chapterRing
+use brass
 circle 0 0 74 144
 bore 0 0 53 128
 bore -60 0 2 20
@@ -130,6 +151,7 @@ ticks 0 0 70 72 60 0.55 6
 extrude faceStock
 
 part hourHand
+use blued
 point -5 -11
 point 5 -11
 point 9 0
@@ -143,6 +165,7 @@ datum tip 0 51 handStock
 extrude handStock
 
 part minuteHand
+use nickel
 point -4 -16
 point 4 -16
 point 6 0

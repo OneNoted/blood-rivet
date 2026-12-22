@@ -1,6 +1,7 @@
 namespace rivet
 
 struct Part {
+    material: Material = Material {},
     gear: Gear = Gear {},
     datums: Vec<Datum>,
     topology: Topology,
@@ -12,6 +13,7 @@ struct Part {
 }
 
 struct Model {
+    materials: Vec<Material> = [],
     couplings: Vec<Coupling> = [],
     motors: Vec<Motor> = [],
     instances: Vec<Instance> = [],
@@ -22,6 +24,7 @@ struct Model {
 }
 
 struct Sketch {
+    material: Material = Material {},
     gear: Gear = Gear {},
     datums: Vec<Datum> = [],
     holes: Vec<Loop> = [],
@@ -59,7 +62,7 @@ fn finish_part(mut model: Model, sketch: Sketch, args: Vec<str>) -> str {
         return "${sketch.name}: extrusion topology differs from sketch"
     }
     model.parts.push(Part {
-        gear: sketch.gear, datums: sketch.datums.clone(),
+        material: sketch.material.clone(), gear: sketch.gear, datums: sketch.datums.clone(),
         topology: topology,
         name: sketch.name.clone(), line: sketch.line,
         shape: shape, height: height.value, mesh: mesh
@@ -70,6 +73,7 @@ fn finish_part(mut model: Model, sketch: Sketch, args: Vec<str>) -> str {
 fn statement(mut model: Model, mut sketch: Sketch, args: Vec<str>, line: u64) -> str {
     let op = args[0]
     if sketch.name != "" {
+        if op == "use" { return assign_material(mut sketch, model.materials, args) }
         if op == "gear" { return gear_profile(mut sketch, model.params.values, args) }
         if op == "datum" { return define_datum(mut sketch, model.params.values, args) }
         if op == "circle" || op == "capsule" {
@@ -102,6 +106,7 @@ fn statement(mut model: Model, mut sketch: Sketch, args: Vec<str>, line: u64) ->
     if op == "place" { return place(mut model, args, line) }
     if model.instances.len() > 0 { return "define all parts before placement" }
     if model.parts.len() > 0 && op != "part" { return "expected part or place" }
+    if op == "material" { return define_material(mut model, args) }
     if op == "require" { return requirement(args, model.params.values) }
     if op == "param" || op == "let" { return define(mut model.params, args, line) }
     if op == "part" {

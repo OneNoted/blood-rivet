@@ -101,3 +101,14 @@ mise run motion
 ```
 
 The [motion guide](docs/releases/v0.5.0.md) uses named datums to constrain a drafting arm. Three signed drives keep the pen orientation fixed. Extending the travel beyond its stops demonstrates the difference between checking the limits and checking the whole path.
+
+## Print the assembled stack
+
+```sh
+mise run run -- plate examples/indicator.riv indicator.svg y 0
+mise run run -- slice examples/indicator.riv y 0
+mise run run -- gap examples/indicator.riv pointer axle
+mise run plates
+```
+
+The [inspection guide](docs/releases/v0.6.0.md) covers A4 assembly sections and minimum gaps. The optional plates check uses rsvg-convert, qpdf and pdftotext and intersects the exported OBJ meshes independently.

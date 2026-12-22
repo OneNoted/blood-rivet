@@ -44,3 +44,6 @@ run = "python3 tools/posecheck.py"
 
 [tasks.studio]
 run = "python3 tools/studio.py"
+
+[tasks.clock]
+run = "python3 tools/clock.py"

@@ -6,8 +6,12 @@ const finishes = [
 const turnAngle = Math.PI / 180;
 const product = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
 
-function rgb(index) {
-    const color = parseInt(finishes[index % finishes.length].slice(1), 16);
+function finishColor(part, index) {
+    return part.color ?? finishes[index % finishes.length];
+}
+
+function rgb(body) {
+    const color = parseInt(finishColor(body.part, body.index).slice(1), 16);
     return [color >> 16, (color >> 8) & 255, color & 255];
 }
 
@@ -207,7 +211,7 @@ class Viewport {
                 return [x * r + width / 2, y * r + height / 2, z * r];
             });
             const mid = screen.length / 2;
-            const color = body.error ? [250, 76, 80] : rgb(body.index);
+            const color = body.error ? [250, 76, 80] : rgb(body);
             for (const [a, b, c] of body.part.faces) {
                 image.triangle(screen[a], screen[b], screen[c], body.index, color,
                     body.index === this.selected, clipped && a >= mid && b >= mid && c >= mid);

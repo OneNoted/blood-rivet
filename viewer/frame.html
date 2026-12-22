@@ -73,6 +73,13 @@
         </div>
         <div id="motion">
             <button id="play" title="Animate selected motor">Play</button>
+            <select id="rate" title="Playback speed" aria-label="Playback speed">
+                <option value="0.125">⅛×</option>
+                <option value="0.25">¼×</option>
+                <option value="0.5" selected>½×</option>
+                <option value="1">1×</option>
+                <option value="2">2×</option>
+            </select>
             <select id="motor" aria-label="Select motor"></select>
             <input type="range" id="position" aria-label="Motor angle">
             <input type="number" step="0.001" id="degrees" aria-label="Motor angle in degrees"><span>°</span>

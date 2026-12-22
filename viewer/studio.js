@@ -115,7 +115,7 @@ function tree() {
         const choose = document.createElement("button");
         const swatch = document.createElement("i");
         swatch.className = "swatch";
-        swatch.style.background = finishes[index % finishes.length];
+        swatch.style.background = finishColor(part, index);
         const text = document.createElement("span");
         const sub = document.createElement("small");
         sub.textContent = part.name;
@@ -159,9 +159,10 @@ function inspector() {
     if (!body) return;
     const {item, part, index} = body;
     el("name").textContent = item.name;
-    el("name").style.color = finishes[index % finishes.length];
+    el("name").style.color = finishColor(part, index);
     const fields = [["Part", part.name], ["Stock", mm(part.height) + " mm"],
         ["Volume", shown(part.volume_mm3) + " mm³"], ["Through cuts", part.bounds.length - 2]];
+    if (part.material) fields.push(["Material", part.material], ["Mass", shown(part.mass_g) + " g"]);
     if (part.teeth) fields.push(["Teeth", part.teeth]);
     if (item.drive) {
         const [i, num, den] = item.drive;
@@ -229,7 +230,12 @@ function update() {
         info("pose", [["World X", mm(selected.pose[0]) + " mm"], ["World Y", mm(selected.pose[1]) + " mm"],
             ["World Z", mm(selected.pose[2]) + " mm"], ["Orientation", mm(selected.pose[3]) + "°"]]);
     }
-    info("envelope", doc.box.size.map((n, k) => ["XYZ"[k], mm(n) + " mm"]));
+    const envelope = doc.box.size.map((n, k) => ["XYZ"[k], mm(n) + " mm"]);
+    if (doc.bodies.every(b => b.part.material)) {
+        const mass = doc.bodies.reduce((sum, b) => sum + b.part.mass_g, 0);
+        envelope.push(["Mass", shown(mass) + " g"]);
+    }
+    info("envelope", envelope);
     measure();
     const axis = el("motor").selectedIndex;
     if (axis >= 0) {
@@ -283,7 +289,7 @@ function animate(time) {
     const m = scene.motors[i];
     const step = (m.high - m.low) * Math.max(0, Math.min(100, time - last)) / 8000;
     last = time;
-    cursor += direction * step;
+    cursor += direction * step * Number(el("rate").value);
     doc.move(i, cursor);
     if (cursor >= m.high) { cursor = m.high; direction = -1; }
     if (cursor <= m.low) { cursor = m.low; direction = 1; }

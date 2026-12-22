@@ -186,3 +186,9 @@ nav { display: none }
     #motion select { max-width: 25% }
     footer { padding: 0 8px; font-size: 11px }
 }
+#rate { max-width: 64px; padding-inline: 5px }
+@media (max-width: 500px) {
+    #motion { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto }
+    #motion input[type=range] { grid-column: 1 / -1; grid-row: 1; margin: 0 }
+    #motion #motor { max-width: 100% }
+}

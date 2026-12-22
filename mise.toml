@@ -56,3 +56,6 @@ run = "python3 tools/layout.py"
 
 [tasks.step]
 run = "python3 tools/step.py"
+
+[tasks.ram]
+run = "python3 tools/ram.py"

@@ -21,7 +21,16 @@
             el("toggleTree").click();
             assert(el("treePanel").classList.contains("open"), "narrow body menu");
         }
-        if (scene.trail) {
+        if (scene.instances.some(item => item.constraint)) {
+            const carriage = scene.instances.findIndex(item => item.constraint?.kind === "slider");
+            treeItems[carriage].click();
+            assert(el("fields").childElementCount === 0, "could edit solved carriage");
+            assert(el("pose").textContent.includes("Residual"), "missing closure data");
+            el("position").value = 180000;
+            el("position").oninput();
+            el("position").onchange();
+            assert(el("pose").textContent.includes("54.000 mm"), "missing stroke update");
+        } else if (scene.trail) {
             view.draw(doc);
             const first = view.samples[0];
             assert(seekSample(view, doc, ...first.pos) === first.value, "sample seeking");

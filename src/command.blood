@@ -3,7 +3,7 @@ namespace rivet
 fn sampling(cmd: str) -> bool { cmd == "track" || cmd == "sweep" }
 
 fn report_command(cmd: str) -> bool {
-    sampling(cmd) || cmd == "mass" || cmd == "gap" || cmd == "slice" || cmd == "datums" || cmd == "clash"
+    sampling(cmd) || cmd == "nest" || cmd == "mass" || cmd == "gap" || cmd == "slice" || cmd == "datums" || cmd == "clash"
         || cmd == "bom" || cmd == "check" || cmd == "placements" || cmd == "mesh" || cmd == "gears" || cmd == "train"
 }
 
@@ -29,6 +29,7 @@ fn part_output(cmd: str, part: Part, params: Parameters) -> Output {
 
 fn produce(job: Request, model: Model) -> Output {
     if model.problem != "" { return Output { problem: model.problem.clone() } }
+    if job.command == "nest" { return nest_report(model, job.run) }
     if job.command == "scene" { return scene(model, job) }
     if job.command == "mass" { return weights(model, job.part) }
     if job.command == "train" { return train(model) }

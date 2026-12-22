@@ -1,0 +1,122 @@
+namespace rivet
+
+copy struct Run {
+    board: Board = Board { width: 0, height: 0 },
+    sets: u64 = 1
+}
+
+copy struct Cut {
+    part: u64,
+    serial: u64,
+    box: Blank,
+    slot: Slot = Slot { x: 0, y: 0, sheet: 0 }
+}
+
+struct Batch {
+    cuts: Vec<Cut> = [],
+    twice_area: i64 = 0
+}
+
+struct Plan {
+    sheets: Vec<Batch> = [],
+    problem: str = ""
+}
+
+fn read_run(mut job: Request, args: Vec<str>, start: u64) -> str {
+    if args.len() < start + 4 { return "expected WIDTH HEIGHT GAP MARGIN" }
+    let width = length(args[start])
+    let height = length(args[start + 1])
+    let gap = length(args[start + 2])
+    let margin = length(args[start + 3])
+    if !width.valid || !height.valid || !gap.valid || !margin.valid { return "expected millimetre lengths" }
+    let board = Board { width: width.um, height: height.um, gap: gap.um, margin: margin.um }
+    if !usable(board) { return "expected positive usable area and nonnegative gap and margin" }
+    job.run.board = board
+    ""
+}
+
+fn same_stock(a: Part, b: Part) -> bool {
+    a.material.name == b.material.name && a.height == b.height
+}
+
+fn sort_blanks(mut cuts: Vec<Cut>) {
+    for i: u64 in 1..cuts.len() {
+        let c = cuts[i]
+        let j = i
+        while j > 0 {
+            let prev = cuts[j - 1].box
+            if prev.w * prev.h >= c.box.w * c.box.h { break }
+            cuts[j] = cuts[j - 1]
+            j -= 1
+        }
+        cuts[j] = c
+    }
+}
+
+fn batch_plan(mut plan: Plan, model: Model, board: Board, mut cuts: Vec<Cut>) -> str {
+    sort_blanks(mut cuts)
+    let boxes: Vec<Blank> = []
+    for c in cuts { boxes.push(c.box) }
+    let packed = pack(board, boxes)
+    if packed.problem != "" { return packed.problem.clone() }
+    let base = plan.sheets.len()
+    for i: u64 in 0..packed.sheets { plan.sheets.push(Batch {}) }
+    for i: u64 in 0..cuts.len() {
+        let cut = cuts[i]
+        cut.slot = packed.slots[i]
+        let sheet = base + cut.slot.sheet
+        plan.sheets[sheet].cuts.push(cut)
+        plan.sheets[sheet].twice_area += model.parts[cut.part].shape.twice_area
+    }
+    ""
+}
+
+fn production(model: Model, run: Run) -> Plan {
+    let count = quantities(model)
+    let total: u64 = 0
+    for qty in count { total += qty }
+    if run.sets == 0 || run.sets > 256 || total * run.sets > 256 {
+        return Plan { problem: "expected 1 to 256 blanks per run" }
+    }
+    let plan = Plan {}
+    for i: u64 in 0..count.len() {
+        if count[i] == 0 { continue }
+        let cuts: Vec<Cut> = []
+        for j: u64 in i..count.len() {
+            if count[j] == 0 || !same_stock(model.parts[i], model.parts[j]) { continue }
+            let bounds = extent(model.parts[j].shape.points)
+            let size = difference(bounds.high, bounds.low)
+            let box = Blank { w: size.x, h: size.y }
+            for k: u64 in 0..count[j] * run.sets {
+                cuts.push(Cut { part: j, serial: k + 1, box: box })
+            }
+            count[j] = 0
+        }
+        let issue = batch_plan(mut plan, model, run.board, mut cuts)
+        if issue != "" { return Plan { problem: issue } }
+    }
+    plan
+}
+
+fn utilization(batch: Batch, board: Board) -> str {
+    let area = board.width * board.height
+    fixed((batch.twice_area * 5000 + area / 2) / area, 2)
+}
+
+fn nest_report(model: Model, run: Run) -> Output {
+    let plan = production(model, run)
+    if plan.problem != "" { return Output { problem: plan.problem.clone() } }
+    let text = "sheet,material,stock_mm,part,copy,left_mm,bottom_mm,angle_deg,width_mm,height_mm,sheet_use_pct"
+    for i: u64 in 0..plan.sheets.len() {
+        let batch = plan.sheets[i]
+        let percent = utilization(batch, run.board)
+        for cut in batch.cuts {
+            let p = model.parts[cut.part]
+            let size = oriented(cut.box, cut.slot.rotated)
+            let angle = if cut.slot.rotated { 90 } else { 0 }
+            text.push("\n${i + 1},${p.material.name},${mm(p.height)},${p.name},${cut.serial}")
+            text.push(",${mm(cut.slot.x)},${mm(cut.slot.y)},$angle,${mm(size.w)},${mm(size.h)},$percent")
+        }
+    }
+    Output { text: text }
+}

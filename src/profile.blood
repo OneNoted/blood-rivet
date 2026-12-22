@@ -1,0 +1,89 @@
+namespace rivet
+
+struct Profile {
+    points: Vec<Point> = [],
+    cap: Vec<Face> = [],
+    twice_area: i64 = 0,
+    problem: str = ""
+}
+
+fn xy(x: i64, y: i64) -> Point { Point { x: x, y: y } }
+
+fn turn(a: Point, b: Point, c: Point) -> i64 {
+    (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+}
+
+fn between(a: i64, b: i64, x: i64) -> bool {
+    (a <= x && x <= b) || (b <= x && x <= a)
+}
+
+fn on_edge(a: Point, b: Point, p: Point) -> bool {
+    between(a.x, b.x, p.x) && between(a.y, b.y, p.y) && turn(a, b, p) == 0
+}
+
+fn touches(a: Point, b: Point, c: Point, d: Point) -> bool {
+    if (a.x < c.x && a.x < d.x && b.x < c.x && b.x < d.x)
+        || (a.x > c.x && a.x > d.x && b.x > c.x && b.x > d.x)
+        || (a.y < c.y && a.y < d.y && b.y < c.y && b.y < d.y)
+        || (a.y > c.y && a.y > d.y && b.y > c.y && b.y > d.y) { return false }
+    let ac = turn(a, b, c)
+    let ad = turn(a, b, d)
+    let ca = turn(c, d, a)
+    let cb = turn(c, d, b)
+    if ac == 0 || ad == 0 || ca == 0 || cb == 0 {
+        return on_edge(a, b, c) || on_edge(a, b, d) || on_edge(c, d, a) || on_edge(c, d, b)
+    }
+    (ac > 0) != (ad > 0) && (ca > 0) != (cb > 0)
+}
+
+fn check_loop(points: Vec<Point>) -> str {
+    let n = points.len()
+    if n < 3 || n > 256 { return "a profile needs 3 to 256 points" }
+    for p in points {
+        if p.x < -LIMIT || p.x > LIMIT || p.y < -LIMIT || p.y > LIMIT || p.z != 0 {
+            return "profile point outside the XY work area"
+        }
+    }
+    for i: u64 in 0..n {
+        let a = points[i]
+        let b = points[(i + 1) % n]
+        if a.x == b.x && a.y == b.y { return "zero length edge at point ${i + 1}" }
+    }
+    for i: u64 in 0..n {
+        let a = points[i]
+        let b = points[(i + 1) % n]
+        if turn(points[(i + n - 1) % n], a, b) == 0 { return "collinear corner at point ${i + 1}" }
+        for j: u64 in i + 2..n {
+            if i == 0 && j == n - 1 { continue }
+            if touches(a, b, points[j], points[(j + 1) % n]) {
+                return "profile edges ${i + 1} and ${j + 1} meet"
+            }
+        }
+    }
+    ""
+}
+
+fn area_sum(points: Vec<Point>) -> i64 {
+    let area: i64 = 0
+    for i: u64 in 0..points.len() {
+        let p = points[i]
+        let q = points[(i + 1) % points.len()]
+        area += p.x * q.y - q.x * p.y
+    }
+    area
+}
+
+fn profile(points: Vec<Point>) -> Profile {
+    let problem = check_loop(points)
+    if problem != "" { return Profile { problem: problem } }
+    let sum = area_sum(points)
+    if sum == 0 { return Profile { problem: "profile encloses no area" } }
+    let result = Profile { twice_area: if sum < 0 { -sum } else { sum } }
+    if sum < 0 {
+        for i: u64 in 0..points.len() { result.points.push(points[points.len() - 1 - i]) }
+    } else {
+        result.points = points.clone()
+    }
+    triangulate(mut result)
+    result
+}

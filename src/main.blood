@@ -39,6 +39,7 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { std
     std.sys.Stdio.println("  bom INPUT.riv [NAME=VALUE ...]")
     std.sys.Stdio.println("  track INPUT.riv MOTOR INTERVALS INSTANCE DATUM [NAME=VALUE ...]")
     std.sys.Stdio.println("  diagram INPUT.riv SHEET.svg MOTOR INTERVALS SLIDER [NAME=VALUE ...]")
+    std.sys.Stdio.println("  gauge INPUT.riv MOTOR INTERVALS FIRST SECOND MIN_GAP [NAME=VALUE ...]")
     std.sys.Stdio.println("  stroke INPUT.riv MOTOR INTERVALS [NAME=VALUE ...]")
     std.sys.Stdio.println("  sweep INPUT.riv MOTOR INTERVALS [NAME=VALUE ...]")
     std.sys.Stdio.println("  datums INPUT.riv [NAME=VALUE ...]")

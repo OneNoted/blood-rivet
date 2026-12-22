@@ -9,12 +9,20 @@ fn sample_motion(job: Request, base: Model) -> Output {
     }
     let stroke = job.command == "stroke"
     let chart = job.command == "diagram"
-    let track = job.command != "sweep" && !stroke && !chart
+    let gauge = job.command == "gauge"
     let embedded = job.command == "view" || job.command == "scene"
+    let track = job.command == "track" || embedded
     let out = Output { text: "frame,${input_column(motor.unit)},first,second,contact,z_span_mm" }
     if stroke {
         out = stroke_header(base, motor, job.intervals)
         if out.problem != "" { return out }
+    }
+    let plan = Clearance {}
+    if gauge {
+        plan = clearance_plan(base, job.probe)
+        if plan.problem != "" { return Output { problem: plan.problem.clone() } }
+        out.text = "frame,${input_column(motor.unit)},first,second,contact,required_mm,gap_mm,result"
+        out.text.push(",ax_mm,ay_mm,az_mm,bx_mm,by_mm,bz_mm")
     }
     let target: u64 = 0
     let datum: u64 = 0
@@ -40,7 +48,11 @@ fn sample_motion(job: Request, base: Model) -> Output {
         model.motors[axis].value = value
         let error = solve_pose(mut model)
         if error != "" { return Output { problem: "frame $i at ${mm(value)} ${input_name(motor.unit)}: $error" } }
-        if chart {
+        if gauge {
+            let issue = probe_frame(mut plan, model)
+            if issue != "" { return Output { problem: "frame $i: $issue" } }
+            write_measurement(mut out, job.probe, plan, i, value)
+        } else if chart {
             observe(mut cycle, value, constrained_pose(model, target))
         } else if stroke {
             write_stroke(mut out.text, model, i, value)

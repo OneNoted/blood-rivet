@@ -1,0 +1,61 @@
+namespace rivet
+
+struct Probe { first: str = "", second: str = "", minimum: str = "" }
+
+struct Clearance {
+    first: u64 = 0,
+    second: u64 = 0,
+    minimum: i64 = 0,
+    values: Vec<Gauge> = [],
+    failures: u64 = 0,
+    closest: u64 = 0,
+    previous_a: Pose = Pose {},
+    previous_b: Pose = Pose {},
+    problem: str = ""
+}
+
+fn clearance_plan(model: Model, probe: Probe) -> Clearance {
+    let a = instance_index(model, probe.first)
+    let b = instance_index(model, probe.second)
+    if a == model.instances.len() { return Clearance { problem: "unknown instance ${probe.first}" } }
+    if b == model.instances.len() { return Clearance { problem: "unknown instance ${probe.second}" } }
+    if a == b { return Clearance { problem: "gauge requires two distinct instances" } }
+    let limit = dimension(probe.minimum, model.params.values)
+    if limit.problem != "" { return Clearance { problem: limit.problem.clone() } }
+    if limit.value < 0 { return Clearance { problem: "gauge clearance must be nonnegative" } }
+    Clearance { first: a, second: b, minimum: limit.value }
+}
+
+fn probe_frame(mut plan: Clearance, model: Model) -> str {
+    let index = plan.values.len()
+    let a = model.instances[plan.first].pose
+    let b = model.instances[plan.second].pose
+    let g = Gauge {}
+    if index > 0 && same_pose(a, plan.previous_a) && same_pose(b, plan.previous_b) {
+        g = plan.values[index - 1]
+    } else {
+        g = measure_gap(model, plan.first, plan.second, plan.minimum)
+        if !g.a.valid || !g.b.valid { return "missing clearance witness" }
+        plan.previous_a = a
+        plan.previous_b = b
+    }
+    plan.values.push(g)
+    if g.failed { plan.failures += 1 }
+    let prior = plan.values[plan.closest]
+    if measured2(g) < measured2(prior) || (measured2(g) == measured2(prior) && g.failed && !prior.failed) {
+        plan.closest = index
+    }
+    ""
+}
+
+fn witness_fields(point: Vector) -> str {
+    "${gear_mm(point.x)},${gear_mm(point.y)},${gear_mm(point.z)}"
+}
+
+fn write_measurement(mut out: Output, names: Probe, plan: Clearance, frame: i64, input: i64) {
+    let g = plan.values[frame.to_u64()]
+    let verdict = if g.failed { "fail" } else { "pass" }
+    if g.failed { out.status = 4u8 }
+    out.text.push("\n$frame,${mm(input)},${names.first},${names.second},${contact_name(g.kind)}")
+    out.text.push(",${mm(plan.minimum)},${distance_mm(measured2(g))},$verdict,${witness_fields(g.a)},${witness_fields(g.b)}")
+}

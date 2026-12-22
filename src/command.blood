@@ -1,6 +1,6 @@
 namespace rivet
 
-fn sampling(cmd: str) -> bool { cmd == "track" || cmd == "sweep" || cmd == "stroke" }
+fn sampling(cmd: str) -> bool { cmd == "track" || cmd == "sweep" || cmd == "stroke" || cmd == "gauge" }
 
 fn report_command(cmd: str) -> bool {
     sampling(cmd) || cmd == "nest" || cmd == "mass" || cmd == "gap" || cmd == "slice" || cmd == "datums" || cmd == "clash"

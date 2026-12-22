@@ -1,0 +1,37 @@
+namespace rivet
+
+fn gauge_source() -> str {
+    let source = "param reserve 2\npart pad\npoint -1 -1\npoint 1 -1\npoint 1 1\npoint -1 1\ndatum tip 5 0 0\nextrude 1\n"
+    source.push("place hub pad 0 0 0\nmate tip pad origin hub tip\nplace fence pad -9 0 0\n")
+    source.push("motor spin 0 0 360\ndrive hub spin 1 1\ndrive tip spin -1 1")
+    source
+}
+
+test "sample the distance to a stationary fence and include the closest pair" {
+    let model = parse_model(gauge_source(), [])
+    let job = request(["gauge", "in", "spin", "4", "tip", "fence", "reserve"])
+    let clean = produce(job, model)
+    assert job.problem == "" && model.problem == "" && clean.problem == "" && clean.status == 0u8
+    let lines = clean.text.split("\n")
+    assert lines.len() == 6
+    assert lines[3].starts_with("2,180.000,tip,fence,apart,2.000,2.000000,pass,-6.000000,")
+    assert lines[3].contains(",-8.000000,")
+    let strict = produce(job, parse_model(gauge_source(), ["reserve=2.001"]))
+    assert strict.status == 4u8
+    assert strict.text.split(",fail,").len() == 2 && strict.text.split(",pass,").len() == 5
+}
+
+test "zero clearance does not permit interpenetration" {
+    let job = request(["gauge", "in", "swing", "3", "frame", "crank", "0"])
+    let out = produce(job, parse_model(slider_model(), []))
+    assert out.problem == "" && out.status == 4u8
+    assert out.text.split(",overlap,0.000,0.000000,fail,").len() == 5
+}
+
+test "require two distinct bodies and a nonnegative dimension" {
+    let m = parse_model(gauge_source(), [])
+    assert request(["gauge", "in", "spin", "12", "tip", "fence"]).problem != ""
+    assert produce(request(["gauge", "in", "spin", "12", "tip", "tip", "1"]), m).problem.contains("distinct")
+    assert produce(request(["gauge", "in", "spin", "12", "tip", "lost", "1"]), m).problem.contains("unknown instance")
+    assert produce(request(["gauge", "in", "spin", "12", "tip", "fence", "-1"]), m).problem.contains("nonnegative")
+}

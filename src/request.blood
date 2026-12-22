@@ -3,6 +3,7 @@ namespace rivet
 struct Request {
     command: str = "",
     run: Run = Run {},
+    probe: Probe = Probe {},
     sheet: u64 = 0,
     page: u64 = 0,
     input: str = "",
@@ -48,10 +49,14 @@ fn request(args: Vec<str>) -> Request {
         start = 4
     } else if sampling(job.command) {
         start = if job.command == "track" { 6u64 } else { 4u64 }
+        if job.command == "gauge" { start = 7 }
         if args.len() < start { return Request { problem: "missing arguments for ${job.command}" } }
         job.motor = args[2].clone()
         job.intervals = interval_count(args[3])
         if job.intervals == 0 { return Request { problem: "expected 1 to 720 whole intervals" } }
+        if job.command == "gauge" {
+            job.probe = Probe { first: args[4].clone(), second: args[5].clone(), minimum: args[6].clone() }
+        }
         if job.command == "track" {
             job.target = args[4].clone()
             job.datum = args[5].clone()

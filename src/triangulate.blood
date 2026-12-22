@@ -34,14 +34,12 @@ fn triangulate(mut shape: Profile, order: Vec<u64>) {
     for i: u64 in 0..remaining { next.push((i + 1) % remaining) }
     let a: u64 = 0
     let misses: u64 = 0
-    let sum: i64 = 0
     while remaining >= 3 {
         let b = next[a]
         let c = next[b]
         let f = Face { a: order[a], b: order[b], c: order[c] }
         if ear(shape.points, order, list, f) {
             shape.cap.push(f)
-            sum += turn(shape.points[f.a], shape.points[f.b], shape.points[f.c])
             remaining -= 1
             next[a] = c
             list.active[b] = false
@@ -52,6 +50,13 @@ fn triangulate(mut shape: Profile, order: Vec<u64>) {
             a = b
             if misses == remaining { shape.problem = "cannot triangulate profile"; return }
         }
+    }
+    refine_cap(mut shape)
+    let sum: i64 = 0
+    for f in shape.cap {
+        let area = turn(shape.points[f.a], shape.points[f.b], shape.points[f.c])
+        if area <= 0 { shape.problem = "cap triangle lost orientation"; return }
+        sum += area
     }
     if sum != shape.twice_area { shape.problem = "cap area differs from profile" }
 }

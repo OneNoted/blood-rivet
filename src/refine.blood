@@ -1,0 +1,93 @@
+namespace rivet
+
+const REFINEMENT_HEIGHT2: f64 = 16.0
+
+fn squared_length(a: Point, b: Point) -> i64 {
+    let v = difference(a, b)
+    v.x * v.x + v.y * v.y
+}
+
+fn altitude2(points: Vec<Point>, f: Face) -> f64 {
+    let a = points[f.a]
+    let b = points[f.b]
+    let c = points[f.c]
+    let twice = turn(a, b, c)
+    if twice <= 0 { return 0.0 }
+    let longest = larger(squared_length(a, b), larger(squared_length(b, c), squared_length(c, a)))
+    twice.to_f64() * twice.to_f64() / longest.to_f64()
+}
+
+fn next_corner(f: Face) -> Face {
+    Face { a: f.b, b: f.c, c: f.a }
+}
+
+fn opposite_vertex(f: Face, a: u64, b: u64) -> u64 {
+    if f.a != a && f.a != b { return f.a }
+    if f.b != a && f.b != b { return f.b }
+    f.c
+}
+
+fn internal_edges(shape: Profile) -> Map<u64,u64> {
+    let n = shape.points.len()
+    let edges: Map<u64,u64> = Map.new()
+    for i: u64 in 0..shape.cap.len() {
+        let f = shape.cap[i]
+        edges.insert(n * f.a + f.b, i)
+        edges.insert(n * f.b + f.c, i)
+        edges.insert(n * f.c + f.a, i)
+    }
+    edges
+}
+
+fn refine_pass(mut shape: Profile) -> bool {
+    let n = shape.points.len()
+    let heights: Vec<f64> = []
+    let changed: Vec<bool> = []
+    let need = false
+    for f in shape.cap {
+        let h = altitude2(shape.points, f)
+        heights.push(h)
+        changed.push(false)
+        if h < REFINEMENT_HEIGHT2 { need = true }
+    }
+    if !need { return false }
+    let edges = internal_edges(shape)
+    let flipped = false
+    for i: u64 in 0..shape.cap.len() {
+        if changed[i] || heights[i] >= REFINEMENT_HEIGHT2 { continue }
+        let best = heights[i]
+        let index = i
+        let first = shape.cap[i]
+        let second = first
+        let f = first
+        for corner: u64 in 0..3 {
+            f = next_corner(f)
+            let j = edges.get(n * f.b + f.a) ?? continue
+            if changed[j] { continue }
+            let d = opposite_vertex(shape.cap[j], f.a, f.b)
+            let x = Face { a: f.c, b: f.a, c: d }
+            let y = Face { a: f.c, b: d, c: f.b }
+            let u = altitude2(shape.points, x)
+            if u <= best { continue }
+            let v = altitude2(shape.points, y)
+            if v <= best { continue }
+            best = if u < v { u } else { v }
+            first = x
+            second = y
+            index = j
+        }
+        if index == i { continue }
+        shape.cap[i] = first
+        shape.cap[index] = second
+        changed[i] = true
+        changed[index] = true
+        flipped = true
+    }
+    flipped
+}
+
+fn refine_cap(mut shape: Profile) {
+    for pass: u64 in 0..8 {
+        if !refine_pass(mut shape) { break }
+    }
+}

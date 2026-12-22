@@ -1,0 +1,21 @@
+namespace rivet
+
+test "refining an internal diagonal removes a one-micron altitude" {
+    let path = [xy(0, 0), xy(5000, -1), xy(10000, 0), xy(5000, 2000)]
+    let p = profile(path)
+    assert p.problem == "" && p.cap.len() == 2
+    for f in p.cap {
+        assert f.a == 1 || f.b == 1 || f.c == 1
+        assert f.a == 3 || f.b == 3 || f.c == 3
+    }
+    assert test_volume6(extrude(p, 1)) == p.twice_area * 3
+}
+
+test "bore triangulation remains valid through a full revolution" {
+    let src = "part driver\ngear 0 0 2 20 0.12 6\nbore 0 0 3.2 32\nbolts 0 0 10 4 2.5 16 45\nextrude 4\nplace primary driver 0 0 0\nmotor input 0 0 360\ndrive primary input 1 1"
+    let m = parse_model(src, [])
+    assert m.problem == ""
+    let job = request(["track", "in", "input", "40", "primary", "origin"])
+    assert produce(job, m).problem == ""
+    assert m.parts[0].topology.handles == 5
+}

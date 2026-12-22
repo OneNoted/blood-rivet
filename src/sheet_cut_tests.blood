@@ -1,0 +1,36 @@
+namespace rivet
+
+test "nested triangle stays on grid after a quarter turn and a translation" {
+    let model = parse_model(peg_source(), [])
+    let job = request(["sheet", "in", "cut.svg", "1", "5", "4", ".1", "0.5"])
+    assert job.problem != ""
+    job = request(["sheet", "in", "cut.svg", "1", "5", "4", "0.1", "0.5"])
+    assert job.problem == ""
+    let svg = produce(job, model)
+    assert svg.problem == "" && svg.text.contains("viewBox=\"0 -4.000 5.000 4.000\"")
+    assert svg.text.contains("M4.500 -0.500L4.500 -3.500L0.500 -0.500Z")
+    job.output = "test.dxf"
+    let dxf = produce(job, model)
+    assert dxf.text.contains("10\n4.500\n20\n3.500\n30")
+    assert dxf.text.contains("10\n5.000\n20\n4.000\n30")
+}
+
+test "all internal contours precede external profiles across a sheet" {
+    let job = request(["sheet", "in", "test.svg", "1", "100", "100", "0", "0", "--sets=2", "--grain"])
+    let m = parse_model(stock_mix(), [])
+    let svg = produce(job, m)
+    assert svg.problem == "" && svg.text.split("<path ").len() == 7
+    let paths = svg.text.split("<path ")
+    assert paths[1].contains("washer-1-hole-1") && paths[2].contains("washer-2-hole-1")
+    assert paths[3].contains("bar-1-outline") && paths[6].contains("washer-2-outline")
+    job.output = "test.dxf"
+    let data = produce(job, m).text.split("0\nPOLYLINE\n8\n")
+    assert data.len() == 7 && data[2].starts_with("INNER") && data[3].starts_with("OUTER")
+}
+
+test "invalid sheet selections fail before writing" {
+    assert request(["sheet", "in", "cut.svg", "0", "5", "4", "1", "0"]).problem != ""
+    assert request(["sheet", "in", "cut.jpg", "1", "5", "4", "1", "0"]).problem != ""
+    let job = request(["sheet", "in", "cut.svg", "2", "5", "4", "1", "0"])
+    assert produce(job, parse_model(peg_source(), [])).problem.contains("1 sheet")
+}

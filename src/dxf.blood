@@ -6,9 +6,7 @@ fn dxf_layer(name: str, color: u64) -> str {
     "0\nLAYER\n2\n$name\n70\n0\n62\n$color\n6\nCONTINUOUS\n"
 }
 
-fn dxf(part: Part) -> Output {
-    let shape = part.shape
-    let bounds = extent(shape.points)
+fn dxf_header(bounds: Bounds) -> str {
     let out = "0\nSECTION\n2\nHEADER\n9\n\$ACADVER\n1\nAC1009\n"
     out.push("9\n\$INSUNITS\n70\n4\n9\n\$MEASUREMENT\n70\n1\n")
     out.push("9\n\$EXTMIN\n${dxf_point(bounds.low)}9\n\$EXTMAX\n${dxf_point(bounds.high)}0\nENDSEC\n")
@@ -17,14 +15,22 @@ fn dxf(part: Part) -> Output {
     out.push(dxf_layer("INNER", 3))
     out.push(dxf_layer("OUTER", 7))
     out.push("0\nENDTAB\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n")
-    for id in cut_order(shape) {
-        let layer = if id == 0 { "OUTER" } else { "INNER" }
-        out.push("0\nPOLYLINE\n8\n$layer\n66\n1\n${dxf_point(Point {})}70\n1\n")
-        for i: u64 in shape.bounds[id]..shape.bounds[id + 1] {
-            out.push("0\nVERTEX\n8\n$layer\n${dxf_point(shape.points[i])}70\n0\n")
-        }
-        out.push("0\nSEQEND\n8\n$layer\n")
+    out
+}
+
+fn dxf_ring(mut out: str, shape: Profile, id: u64) {
+    let layer = if id == 0 { "OUTER" } else { "INNER" }
+    out.push("0\nPOLYLINE\n8\n$layer\n66\n1\n${dxf_point(Point {})}70\n1\n")
+    for i: u64 in shape.bounds[id]..shape.bounds[id + 1] {
+        out.push("0\nVERTEX\n8\n$layer\n${dxf_point(shape.points[i])}70\n0\n")
     }
+    out.push("0\nSEQEND\n8\n$layer\n")
+}
+
+fn dxf(part: Part) -> Output {
+    let shape = part.shape
+    let out = dxf_header(extent(shape.points))
+    for id in cut_order(shape) { dxf_ring(mut out, shape, id) }
     out.push("0\nENDSEC\n0\nEOF\n")
     Output { text: out }
 }

@@ -1,0 +1,56 @@
+namespace rivet
+
+fn sheet_profile(shape: Profile, slot: Slot) -> Profile {
+    let box = extent(shape.points)
+    let out = Profile { bounds: shape.bounds.clone(), twice_area: shape.twice_area }
+    for p in shape.points {
+        if slot.rotated {
+            out.points.push(xy(slot.x + box.high.y - p.y, slot.y + p.x - box.low.x))
+        } else {
+            out.points.push(xy(slot.x + p.x - box.low.x, slot.y + p.y - box.low.y))
+        }
+    }
+    out
+}
+
+fn board_header(board: Board, number: u64, dxf_mode: bool) -> str {
+    if dxf_mode { return dxf_header(Bounds { low: Point {}, high: xy(board.width, board.height) }) }
+    let w = mm(board.width)
+    let h = mm(board.height)
+    let text = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"${w}mm\" height=\"${h}mm\" viewBox=\"0 -$h $w $h\">\n"
+    text.push("<title>Sheet $number</title>\n<g stroke=\"#000\" stroke-width=\"0.1\" fill=\"none\">\n")
+    text
+}
+
+fn sheet_cut(model: Model, job: Request) -> Output {
+    let plan = production(model, job.run)
+    if plan.problem != "" { return Output { problem: plan.problem.clone() } }
+    if job.sheet == 0 || job.sheet > plan.sheets.len() {
+        return Output { problem: "layout contains ${plan.sheets.len()} sheet(s)" }
+    }
+    let batch = plan.sheets[job.sheet - 1]
+    let dxf_mode = job.output.ends_with(".dxf")
+    let text = board_header(job.run.board, job.sheet, dxf_mode)
+    let shapes: Vec<Profile> = []
+    for c in batch.cuts {
+        shapes.push(sheet_profile(model.parts[c.part].shape, c.slot))
+    }
+    for phase: u64 in 0..2 {
+        for i: u64 in 0..batch.cuts.len() {
+            let c = batch.cuts[i]
+            let name = model.parts[c.part].name
+            for id in cut_order(shapes[i]) {
+                if (phase == 0) == (id == 0) { continue }
+                if dxf_mode {
+                    dxf_ring(mut text, shapes[i], id)
+                } else {
+                    let ring = if id == 0 { "outline" } else { "hole-$id" }
+                    let key = "${name}-${c.serial}-$ring"
+                    text.push("<path id=\"$key\" d=\"${contour(shapes[i], id)}\"/>\n")
+                }
+            }
+        }
+    }
+    text.push(if dxf_mode { "0\nENDSEC\n0\nEOF\n" } else { "</g>\n</svg>\n" })
+    Output { text: text }
+}

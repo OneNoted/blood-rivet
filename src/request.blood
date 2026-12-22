@@ -3,6 +3,7 @@ namespace rivet
 struct Request {
     command: str = "",
     run: Run = Run {},
+    sheet: u64 = 0,
     input: str = "",
     output: str = "",
     part: str = "",
@@ -22,10 +23,20 @@ fn request(args: Vec<str>) -> Request {
     let job = Request { command: args[0].clone(), input: args[1].clone() }
     let start: u64 = 2
     let sets_given = false
-    if job.command == "nest" {
-        let issue = read_run(mut job, args, 2)
+    let nesting = job.command == "nest" || job.command == "sheet"
+    if nesting {
+        if job.command == "sheet" {
+            if args.len() < 4 || !(args[2].ends_with(".dxf") || args[2].ends_with(".svg")) {
+                return Request { problem: "expected OUTPUT.svg or OUTPUT.dxf followed by a sheet number" }
+            }
+            job.output = args[2].clone()
+            job.sheet = interval_count(args[3]).to_u64()
+            if job.sheet == 0 { return Request { problem: "expected a positive sheet number" } }
+            start = 4
+        }
+        let issue = read_run(mut job, args, start)
         if issue != "" { return Request { problem: issue } }
-        start = 6
+        start += 4
     } else if job.command == "gap" || job.command == "mesh" {
         if args.len() < 4 { return Request { problem: "expected ${job.command} INPUT FIRST SECOND" } }
         job.target = args[2].clone()
@@ -68,10 +79,10 @@ fn request(args: Vec<str>) -> Request {
     for i: u64 in start..args.len() {
         let arg = args[i]
         if arg == "--grain" {
-            if job.command != "nest" || job.run.board.grain { return Request { problem: "duplicate or misplaced --grain" } }
+            if !nesting || job.run.board.grain { return Request { problem: "duplicate or misplaced --grain" } }
             job.run.board.grain = true
         } else if arg.starts_with("--sets=") {
-            if job.command != "nest" || sets_given { return Request { problem: "duplicate or misplaced --sets" } }
+            if !nesting || sets_given { return Request { problem: "duplicate or misplaced --sets" } }
             let pair = arg.split_once("=") ?? break
             let count = interval_count(pair.after)
             if count < 1 || count > 256 { return Request { problem: "expected 1 to 256 sets" } }

@@ -112,3 +112,14 @@ mise run plates
 ```
 
 The [inspection guide](docs/releases/v0.6.0.md) covers A4 assembly sections and minimum gaps. The optional plates check uses rsvg-convert, qpdf and pdftotext and intersects the exported OBJ meshes independently.
+
+## Build a reduction gear
+
+```sh
+mise run run -- mesh examples/reducer.riv primary secondary
+mise run run -- plate examples/reducer.riv gears.svg y 0 input=32
+mise run run -- obj examples/reducer.riv gears.obj input=32
+mise run gears
+```
+
+The [gear guide](docs/releases/v0.7.0.md) covers external involute gears, thinning and fit diagnostics. The 2,048-point combined contour limit supersedes the earlier limits on hand-built outlines and holes. The circle and capsule facet limits still apply.

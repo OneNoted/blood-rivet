@@ -1,0 +1,16 @@
+param radius 38
+param boreRadius 12
+param thickness 5
+param pitch 27
+param drill 3.2
+require pitch-drill > boreRadius Allow space around the hub
+require pitch+drill < radius Allow space around the rim
+
+part flange
+circle 0 0 radius 64
+bore 0 0 boreRadius 32
+bore pitch 0 drill 16
+bore 0 pitch drill 16
+bore -pitch 0 drill 16
+bore 0 -pitch drill 16
+extrude thickness

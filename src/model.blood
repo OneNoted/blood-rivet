@@ -15,6 +15,7 @@ struct Model {
 }
 
 struct Sketch {
+    holes: Vec<Loop> = [],
     closed: bool = false,
     name: str = "",
     line: u64 = 0,
@@ -27,8 +28,14 @@ fn draw(mut sketch: Sketch, vars: Map<str,i64>, args: Vec<str>) -> str {
     if x.problem != "" { return x.problem.clone() }
     let y = dimension(args[2], vars)
     if y.problem != "" { return y.problem.clone() }
-    if sketch.points.len() >= 256 { return "profile exceeds 256 points" }
-    sketch.points.push(xy(x.value, y.value))
+    let n = sketch.holes.len()
+    if n == 0 {
+        if sketch.points.len() >= 256 { return "profile exceeds 256 points" }
+        sketch.points.push(xy(x.value, y.value))
+    } else {
+        if sketch.holes[n - 1].points.len() >= 256 { return "hole exceeds 256 points" }
+        sketch.holes[n - 1].points.push(xy(x.value, y.value))
+    }
     ""
 }
 
@@ -36,7 +43,7 @@ fn finish_part(mut model: Model, sketch: Sketch, args: Vec<str>) -> str {
     if args.len() != 2 { return "expected extrude HEIGHT" }
     let height = dimension(args[1], model.params.values)
     if height.problem != "" { return height.problem.clone() }
-    let shape = profile(sketch.points)
+    let shape = cut_profile(sketch.points, sketch.holes)
     let mesh = extrude(shape, height.value)
     if mesh.problem != "" { return "${sketch.name}: ${mesh.problem}" }
     model.parts.push(Part {
@@ -57,6 +64,20 @@ fn statement(mut model: Model, mut sketch: Sketch, args: Vec<str>, line: u64) ->
             sketch.closed = true
             return ""
         }
+        if op == "hole" || op == "bore" {
+            if sketch.points.len() < 3 { return "complete the outer profile before adding holes" }
+            if op == "hole" {
+                if args.len() != 1 { return "hole must be followed by point statements" }
+                sketch.holes.push(Loop {})
+                sketch.closed = false
+            } else {
+                let bore = circle(args, model.params.values)
+                if bore.problem != "" { return bore.problem.clone() }
+                sketch.holes.push(bore)
+                sketch.closed = true
+            }
+            return ""
+        }
         if op == "point" {
             if sketch.closed { return "profile already closed" }
             return draw(mut sketch, model.params.values, args)
@@ -66,7 +87,7 @@ fn statement(mut model: Model, mut sketch: Sketch, args: Vec<str>, line: u64) ->
             sketch = Sketch {}
             return problem
         }
-        return "expected point, circle or extrude inside ${sketch.name}"
+        return "expected point, circle, hole, bore or extrude inside ${sketch.name}"
     }
     if model.parts.len() > 0 { return "unexpected statement after completed part" }
     if op == "require" { return requirement(args, model.params.values) }

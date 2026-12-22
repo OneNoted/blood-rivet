@@ -1,0 +1,66 @@
+namespace rivet
+
+fn contains_point(loop_points: Vec<Point>, p: Point) -> bool {
+    let inside = false
+    for i: u64 in 0..loop_points.len() {
+        let a = loop_points[i]
+        let b = loop_points[(i + 1) % loop_points.len()]
+        if (a.y > p.y) == (b.y > p.y) { continue }
+        if (turn(a, b, p) > 0) == (b.y > a.y) { inside = !inside }
+    }
+    inside
+}
+
+fn boundaries_meet(a: Vec<Point>, b: Vec<Point>) -> bool {
+    for i: u64 in 0..a.len() {
+        let u = a[i]
+        let v = a[(i + 1) % a.len()]
+        for j: u64 in 0..b.len() {
+            if touches(u, v, b[j], b[(j + 1) % b.len()]) { return true }
+        }
+    }
+    false
+}
+
+fn include_ring(mut shape: Profile, points: Vec<Point>, hole: bool) {
+    let sum = area_sum(points)
+    if (sum > 0) != hole {
+        for p in points { shape.points.push(p) }
+        shape.twice_area += sum
+    } else {
+        for i: u64 in 0..points.len() { shape.points.push(points[points.len() - 1 - i]) }
+        shape.twice_area -= sum
+    }
+    shape.bounds.push(shape.points.len())
+}
+
+fn cut_profile(outline: Vec<Point>, holes: Vec<Loop>) -> Profile {
+    let issue = check_loop(outline)
+    if issue != "" { return Profile { problem: issue } }
+    let shape = Profile { bounds: [0u64] }
+    include_ring(mut shape, outline, false)
+    for i: u64 in 0..holes.len() {
+        let h = holes[i]
+        if h.problem != "" { return Profile { problem: h.problem.clone() } }
+        if shape.points.len() + h.points.len() > 512 {
+            return Profile { problem: "combined boundary exceeds 512 points" }
+        }
+        let bad = check_loop(h.points)
+        if bad != "" { return Profile { problem: "hole ${i + 1}: $bad" } }
+        if !contains_point(outline, h.points[0]) || boundaries_meet(outline, h.points) {
+            return Profile { problem: "hole ${i + 1} must be strictly inside the outline" }
+        }
+        for j: u64 in 0..i {
+            let other = holes[j].points
+            if contains_point(other, h.points[0]) || contains_point(h.points, other[0]) || boundaries_meet(other, h.points) {
+                return Profile { problem: "holes ${j + 1} and ${i + 1} touch, overlap or nest" }
+            }
+        }
+        include_ring(mut shape, h.points, true)
+    }
+    if shape.twice_area <= 0 { return Profile { problem: "profile encloses no area" } }
+    let ring = bridge_holes(shape)
+    if ring.len() == 0 { return Profile { problem: "no visible bridge to hole" } }
+    triangulate(mut shape, ring)
+    shape
+}

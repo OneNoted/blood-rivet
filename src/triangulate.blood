@@ -4,18 +4,22 @@ fn in_triangle(a: Point, b: Point, c: Point, p: Point) -> bool {
     turn(a, b, p) >= 0 && turn(b, c, p) >= 0 && turn(c, a, p) >= 0
 }
 
-fn ear(points: Vec<Point>, next: Vec<u64>, a: u64, b: u64, c: u64) -> bool {
-    if turn(points[a], points[b], points[c]) <= 0 { return false }
-    let i = next[c]
-    while i != a {
-        if in_triangle(points[a], points[b], points[c], points[i]) { return false }
+fn ear(points: Vec<Point>, order: Vec<u64>, next: Vec<u64>, f: Face, start: u64, end: u64) -> bool {
+    let a = points[f.a]
+    let b = points[f.b]
+    let c = points[f.c]
+    if turn(a, b, c) <= 0 { return false }
+    let i = start
+    while i != end {
+        let d = order[i]
+        if d != f.a && d != f.b && d != f.c && in_triangle(a, b, c, points[d]) { return false }
         i = next[i]
     }
     true
 }
 
-fn triangulate(mut shape: Profile) {
-    let remaining = shape.points.len()
+fn triangulate(mut shape: Profile, order: Vec<u64>) {
+    let remaining = order.len()
     let next: Vec<u64> = []
     for i: u64 in 0..remaining { next.push((i + 1) % remaining) }
     let a: u64 = 0
@@ -24,9 +28,10 @@ fn triangulate(mut shape: Profile) {
     while remaining >= 3 {
         let b = next[a]
         let c = next[b]
-        if ear(shape.points, next, a, b, c) {
-            shape.cap.push(Face { a: a, b: b, c: c })
-            sum += turn(shape.points[a], shape.points[b], shape.points[c])
+        let f = Face { a: order[a], b: order[b], c: order[c] }
+        if ear(shape.points, order, next, f, next[c], a) {
+            shape.cap.push(f)
+            sum += turn(shape.points[f.a], shape.points[f.b], shape.points[f.c])
             remaining -= 1
             next[a] = c
             misses = 0

@@ -1,6 +1,7 @@
 namespace rivet
 
 struct Profile {
+    bounds: Vec<u64> = [],
     points: Vec<Point> = [],
     cap: Vec<Face> = [],
     twice_area: i64 = 0,
@@ -74,16 +75,5 @@ fn area_sum(points: Vec<Point>) -> i64 {
 }
 
 fn profile(points: Vec<Point>) -> Profile {
-    let problem = check_loop(points)
-    if problem != "" { return Profile { problem: problem } }
-    let sum = area_sum(points)
-    if sum == 0 { return Profile { problem: "profile encloses no area" } }
-    let result = Profile { twice_area: if sum < 0 { -sum } else { sum } }
-    if sum < 0 {
-        for i: u64 in 0..points.len() { result.points.push(points[points.len() - 1 - i]) }
-    } else {
-        result.points = points.clone()
-    }
-    triangulate(mut result)
-    result
+    cut_profile(points, [])
 }

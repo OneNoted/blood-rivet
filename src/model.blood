@@ -103,6 +103,7 @@ fn statement(mut model: Model, mut sketch: Sketch, args: Vec<str>, line: u64) ->
     if op == "couple" { return couple(mut model, args, line) }
     if op == "drive" { return connect_drive(mut model, args) }
     if model.motors.len() > 0 { return "define placements before motors" }
+    if op == "slider" || op == "span" { return constrain(mut model, args, line) }
     if op == "mate" { return mate(mut model, args, line) }
     if op == "place" { return place(mut model, args, line) }
     if model.instances.len() > 0 { return "define all parts before placement" }
@@ -149,6 +150,6 @@ fn parse_model(source: str, overrides: Vec<str>) -> Model {
         if item.line == 0 { model.problem = "unknown parameter ${item.name}"; return model }
     }
     model.problem = verify_shafts(model)
-    if model.problem == "" && model.motors.len() > 0 { model.problem = solve_pose(mut model) }
+    if model.problem == "" { model.problem = solve_pose(mut model) }
     model
 }

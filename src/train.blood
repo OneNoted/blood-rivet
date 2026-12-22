@@ -31,6 +31,7 @@ fn shaft_drive(model: Model, index: u64) -> u64 {
 }
 
 fn fixed_center(model: Model, index: u64) -> bool {
+    if model.instances[index].dependent { return false }
     let i = index
     let center = model.parts[model.instances[i].part].gear.center
     loop {

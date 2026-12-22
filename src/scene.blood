@@ -60,6 +60,9 @@ fn json_instance(item: Instance) -> str {
 }
 
 fn scene(model: Model, job: Request) -> Output {
+    for item in model.instances {
+        if item.dependent { return Output { problem: "the viewer cannot solve linkages" } }
+    }
     if model.instances.len() == 0 && model.parts.len() != 1 {
         return Output { problem: "place instances before exporting a multi-part scene" }
     }

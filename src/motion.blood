@@ -59,6 +59,7 @@ fn connect_drive(mut model: Model, args: Vec<str>) -> str {
     if args.len() != 5 { return "expected drive INSTANCE MOTOR NUM DEN" }
     let index = instance_index(model, args[1])
     if index == model.instances.len() { return "unknown instance ${args[1]}" }
+    if !(model.instances[index].closure.kind is Constraint.None) { return "cannot drive constrained instance ${args[1]}" }
     if model.instances[index].drive.active { return "duplicate drive on ${args[1]}" }
     let axis = motor_index(model, args[2])
     if axis == model.motors.len() { return "unknown motor ${args[2]}" }
@@ -105,7 +106,15 @@ fn solve_pose(mut model: Model) -> str {
         if !motor.connected { return "line ${motor.line}: unused motor ${motor.name}" }
     }
     for i: u64 in 0..model.instances.len() {
-        let pose = driven_pose(model, i)
+        let item = model.instances[i]
+        let pose = Pose {}
+        if item.closure.kind is Constraint.None {
+            pose = driven_pose(model, i)
+        } else {
+            let solved = constrained_pose(model, i)
+            if solved.problem != "" { return "line ${item.line}: ${item.name}: ${solved.problem}" }
+            pose = solved.pose
+        }
         if same_pose(model.instances[i].pose, pose) { continue }
         let mesh = placed(model.parts[model.instances[i].part], pose)
         if mesh.problem != "" { return "line ${model.instances[i].line}: ${model.instances[i].name}: ${mesh.problem}" }

@@ -67,10 +67,12 @@ fn mate(mut model: Model, args: Vec<str>, line: u64) -> str {
         offset = d.value
     }
     let target = world_datum(model, parent, remote)
-    let pose = aligned(target, from[local].pose, offset)
+    let dependent = model.instances[parent].dependent
+    let pose = if dependent { Pose {} } else { aligned(target, from[local].pose, offset) }
     let index = model.instances.len()
     let problem = add_instance(mut model, args[1], part, pose, line)
     if problem != "" { return problem }
+    model.instances[index].dependent = dependent
     model.instances[index].joint = Joint { linked: true, parent: parent, local: local, remote: remote, offset: offset }
     ""
 }

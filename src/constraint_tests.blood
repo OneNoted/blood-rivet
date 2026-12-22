@@ -1,0 +1,57 @@
+namespace rivet
+
+fn slider_base() -> str {
+    let source = "param reach 5\nparam stop 8\n"
+    source.push("part pin\ncircle 0 0 0.1 8\ndatum axis 0 0 2\ndatum throw 3 0 2\nextrude 1\n")
+    source.push("part bar\ncapsule 0 0 reach 0 0.4 8\ndatum tip reach 0 0\nextrude 0.5\n")
+    source.push("place frame pin 0 0 0\nplace crank pin 0 0 0\n")
+    source
+}
+
+fn slider_model() -> str {
+    let s = slider_base()
+    s.push("slider shoe pin origin frame axis crank throw reach forward 2 stop\n")
+    s.push("span rod bar origin tip crank throw shoe origin\n")
+    s.push("mate cap pin origin shoe axis\nmotor swing 90 0 360\ndrive crank swing 1 1")
+    s
+}
+
+test "solve a full crank revolution with a rigid rod, moving carriage and child pin" {
+    let m = parse_model(slider_model(), [])
+    assert m.problem == ""
+    assert m.instances[2].pose.origin.x == 4000
+    assert m.instances[3].pose.angle == -36870
+    assert m.instances[4].pose.origin.z == 4000
+    for i: i64 in 0..73 {
+        m.motors[0].value = i * 5000
+        assert solve_pose(mut m) == ""
+        let a = world_datum(m, 1, 2).origin
+        let b = world_datum(m, 2, 0).origin
+        assert b.y == 0 && b.x >= 2000 && b.x <= 8000
+        assert (planar_length(difference(a, b)) - 5000.0).abs() <= 0.51
+        assert b.x == m.instances[4].pose.origin.x
+        assert magnitude(difference(world_datum(m, 3, 1).origin, b)) <= 1.0
+    }
+}
+
+test "validate reach at the commanded angle, including when rest is outside the rail" {
+    let pose = parse_model(slider_model(), ["stop=6"])
+    assert pose.problem == "" && pose.instances[2].pose.origin.x == 4000
+    let out = sample_motion(request(["track", "in", "swing", "12", "shoe", "origin"]), pose)
+    assert out.problem.contains("frame 0") && out.problem.contains("shoe") && out.problem.contains("stops")
+    assert parse_model(slider_model(), ["reach=2"]).problem.contains("unreachable")
+}
+
+test "static closure follows the backward branch with no motor" {
+    let model = parse_model("${slider_base()}slider shoe pin origin frame axis crank throw 5 backward -2 0", [])
+    assert model.problem == "" && model.instances[2].pose.origin.x == -2000
+}
+
+test "reject missing pivots, bad branches and redundant drives" {
+    let base = slider_base()
+    assert parse_model("${base}slider shoe pin origin X axis crank throw 5 forward 0 9", []).problem.contains("earlier")
+    assert parse_model("${base}slider shoe pin origin frame axis crank throw 5 far 0 9", []).problem.contains("branch")
+    assert parse_model("${base}span r bar origin end crank throw frame axis", []).problem.contains("datum")
+    assert parse_model("${base}span r bar origin tip crank throw frame axis", []).problem.contains("spacing")
+    assert parse_model("${slider_model()}\ndrive shoe swing 2 1", []).problem.contains("constrained")
+}

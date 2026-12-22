@@ -4,6 +4,8 @@ struct Instance {
     reference: Pose,
     drive: Drive = Drive {},
     joint: Joint = Joint {},
+    closure: Closure = Closure {},
+    dependent: bool = false,
     name: str,
     part: u64,
     line: u64,

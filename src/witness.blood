@@ -1,0 +1,149 @@
+namespace rivet
+
+copy struct Gauge {
+    a: Vector = Vector {},
+    b: Vector = Vector {},
+    plan2: f64 = 0.0,
+    axial: i64 = 0,
+    kind: Contact = Contact.Apart,
+    failed: bool = false
+}
+
+copy struct ProductParts { high: i64, low: i64 }
+
+fn product_parts(a: i64, b: i64) -> ProductParts {
+    let base: i64 = 100000000
+    let tail = (a % base) * (b % base)
+    let high = (a / base) * b + (a % base) * (b / base) + tail / base
+    ProductParts { high: high, low: tail % base }
+}
+
+fn product_less(a: i64, b: i64, c: i64, d: i64) -> bool {
+    let left = product_parts(a, b)
+    let right = product_parts(c, d)
+    left.high < right.high || (left.high == right.high && left.low < right.low)
+}
+
+fn planar_point(p: Point) -> Vector {
+    Vector { x: p.x.to_f64(), y: p.y.to_f64() }
+}
+
+fn along_edge(a: Point, b: Point, t: f64) -> Vector {
+    Vector {
+        x: a.x.to_f64() + (b.x - a.x).to_f64() * t,
+        y: a.y.to_f64() + (b.y - a.y).to_f64() * t
+    }
+}
+
+fn contained(p: Point, patch: Patch) -> bool {
+    turn(patch.a, patch.b, p) >= 0 && turn(patch.b, patch.c, p) >= 0 && turn(patch.c, patch.a, p) >= 0
+}
+
+fn shared_xy(a: Footprint, b: Footprint) -> Vector {
+    for p in a.patches {
+        if separate(p.box, b.box) { continue }
+        for q in b.patches {
+            if separate(p.box, q.box) { continue }
+            let left = [p.a, p.b, p.c]
+            let right = [q.a, q.b, q.c]
+            for v in left { if contained(v, q) { return planar_point(v) } }
+            for v in right { if contained(v, p) { return planar_point(v) } }
+            for i: u64 in 0..3 {
+                let x = left[i]
+                let y = left[(i + 1) % 3]
+                for j: u64 in 0..3 {
+                    let u = right[j]
+                    let v = right[(j + 1) % 3]
+                    if !touches(x, y, u, v) { continue }
+                    let f = turn(u, v, x)
+                    let g = turn(u, v, y)
+                    if f != g { return along_edge(x, y, f.to_f64() / (f - g).to_f64()) }
+                }
+            }
+        }
+    }
+    Vector { valid: false }
+}
+
+fn consider_edge(mut g: Gauge, p: Point, a: Point, b: Point, reverse: bool, needed: i64) {
+    let edge = difference(b, a)
+    let length2 = plan_dot(edge, edge)
+    let projection = plan_dot(difference(p, a), edge)
+    let distance = 0.0
+    let foot = Vector {}
+    if projection <= 0 || projection >= length2 {
+        let v = if projection <= 0 { a } else { b }
+        let offset = difference(p, v)
+        let d2 = plan_dot(offset, offset)
+        if d2 < needed { g.failed = true }
+        distance = d2.to_f64()
+        if distance >= g.plan2 { return }
+        foot = planar_point(v)
+    } else {
+        let area = turn(a, b, p).abs()
+        if needed > 0 && !g.failed && product_less(area, area, needed, length2) { g.failed = true }
+        distance = area.to_f64() * area.to_f64() / length2.to_f64()
+        if distance >= g.plan2 { return }
+        foot = along_edge(a, b, projection.to_f64() / length2.to_f64())
+    }
+    g.plan2 = distance
+    g.a = if reverse { foot } else { planar_point(p) }
+    g.b = if reverse { planar_point(p) } else { foot }
+}
+
+fn project_boundary(mut g: Gauge, points: Vec<Point>, boundary: Profile, reverse: bool, needed: i64) {
+    for ring: u64 in 1..boundary.bounds.len() {
+        let end = boundary.bounds[ring]
+        let a = boundary.points[end - 1]
+        for j: u64 in boundary.bounds[ring - 1]..end {
+            let b = boundary.points[j]
+            let x0 = smaller(a.x, b.x)
+            let x1 = larger(a.x, b.x)
+            let y0 = smaller(a.y, b.y)
+            let y1 = larger(a.y, b.y)
+            for p in points {
+                let dx = if p.x < x0 { x0 - p.x } else { larger(0, p.x - x1) }
+                let dy = if p.y < y0 { y0 - p.y } else { larger(0, p.y - y1) }
+                if (dx * dx + dy * dy).to_f64() > g.plan2 + 1.0 { continue }
+                consider_edge(mut g, p, a, b, reverse, needed)
+            }
+            a = b
+        }
+    }
+}
+
+fn measure_gap(model: Model, first: u64, second: u64, minimum: i64) -> Gauge {
+    let a = footprint(model, model.instances[first])
+    let b = footprint(model, model.instances[second])
+    let depth = z_overlap(a.box, b.box)
+    let kind = contact(a, b, larger(depth, 0))
+    let g = Gauge { axial: larger(0, -depth) }
+    let needed = minimum * minimum - g.axial * g.axial
+    if kind is Contact.Apart {
+        g.plan2 = (8 * LIMIT * LIMIT + 1).to_f64()
+        let one = world_profile(model, model.instances[first])
+        let two = world_profile(model, model.instances[second])
+        project_boundary(mut g, one.points, two, false, needed)
+        project_boundary(mut g, two.points, one, true, needed)
+    } else {
+        g.a = shared_xy(a, b)
+        g.b = g.a
+        g.failed = needed > 0 || kind is Contact.Overlap
+    }
+    if depth >= 0 {
+        g.kind = kind
+        g.a.z = smaller(a.box.high.z, b.box.high.z).to_f64()
+        g.b.z = g.a.z
+    } else if a.box.high.z < b.box.low.z {
+        g.a.z = a.box.high.z.to_f64()
+        g.b.z = b.box.low.z.to_f64()
+    } else {
+        g.a.z = a.box.low.z.to_f64()
+        g.b.z = b.box.high.z.to_f64()
+    }
+    g
+}
+
+fn measured2(g: Gauge) -> f64 {
+    g.plan2 + (g.axial * g.axial).to_f64()
+}

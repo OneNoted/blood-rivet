@@ -2,45 +2,6 @@ namespace rivet
 
 fn plan_dot(a: Point, b: Point) -> i64 { a.x * b.x + a.y * b.y }
 
-fn segment_distance2(p: Point, a: Point, b: Point) -> f64 {
-    let edge = difference(b, a)
-    let point = difference(p, a)
-    let projection = plan_dot(point, edge)
-    if projection <= 0 { return plan_dot(point, point).to_f64() }
-    let length2 = plan_dot(edge, edge)
-    if projection >= length2 {
-        let end = difference(p, b)
-        return plan_dot(end, end).to_f64()
-    }
-    let area = turn(a, b, p).to_f64()
-    area * area / length2.to_f64()
-}
-
-fn closest_boundary2(points: Vec<Point>, boundary: Profile, limit: f64) -> f64 {
-    let nearest = limit
-    for ring: u64 in 1..boundary.bounds.len() {
-        let first = boundary.bounds[ring - 1]
-        let end = boundary.bounds[ring]
-        let a = boundary.points[end - 1]
-        for j: u64 in first..end {
-            let b = boundary.points[j]
-            for p in points {
-                let d2 = segment_distance2(p, a, b)
-                if d2 < nearest { nearest = d2 }
-            }
-            a = b
-        }
-    }
-    nearest
-}
-
-fn separation2(a: Profile, b: Profile) -> f64 {
-    let delta = difference(a.points[0], b.points[0])
-    let limit = plan_dot(delta, delta).to_f64()
-    let nearest = closest_boundary2(a.points, b, limit)
-    closest_boundary2(b.points, a, nearest)
-}
-
 fn distance_mm(d2: f64) -> str { fixed(rounded(d2.sqrt() * 1000.0), 6) }
 
 fn gap(model: Model, first: str, second: str) -> Output {
@@ -49,19 +10,11 @@ fn gap(model: Model, first: str, second: str) -> Output {
     if i == model.instances.len() { return Output { problem: "unknown instance $first" } }
     if j == model.instances.len() { return Output { problem: "unknown instance $second" } }
     if i == j { return Output { problem: "gap requires two distinct instances" } }
-    let a = footprint(model, model.instances[i])
-    let b = footprint(model, model.instances[j])
-    let depth = z_overlap(a.box, b.box)
-    let kind = contact(a, b, larger(depth, 0))
-    let xy2 = 0.0
-    if kind is Contact.Apart {
-        xy2 = separation2(world_profile(model, model.instances[i]), world_profile(model, model.instances[j]))
-    }
-    if depth < 0 { kind = Contact.Apart }
-    let z = larger(0, -depth)
-    let total = xy2 + (z * z).to_f64()
+    let g = measure_gap(model, i, j, 0)
+    let plan = distance_mm(g.plan2)
+    let axial = fixed(g.axial * 1000, 6)
     let out = Output { text: "first,second,contact,plan_mm,axial_mm,gap_mm" }
-    out.text.push("\n$first,$second,${contact_name(kind)},${distance_mm(xy2)},${fixed(z * 1000, 6)},${distance_mm(total)}")
-    if kind is Contact.Overlap { out.status = 4u8 }
+    out.text.push("\n$first,$second,${contact_name(g.kind)},$plan,$axial,${distance_mm(measured2(g))}")
+    if g.failed { out.status = 4u8 }
     out
 }

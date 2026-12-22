@@ -28,3 +28,6 @@ run = "python3 tools/drawing.py"
 
 [tasks.assembly]
 run = "python3 tools/assembly.py"
+
+[tasks.motion]
+run = "python3 tools/motion.py"

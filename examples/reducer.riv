@@ -1,0 +1,30 @@
+param size 2
+param small 20
+param large 40
+param stock 4
+param thin 0.12
+param boreRadius 3.2
+param steps 6
+let centers size*(small+large)/2
+let ring size*large/3.2
+let drill size*large/12.5
+require large > small The output must turn more slowly
+require boreRadius < size*small/4 Leave stock under the teeth
+
+part driver
+gear 0 0 size small thin steps
+bore 0 0 boreRadius 32
+bolts 0 0 size*small/4 4 2.5 16 45
+extrude stock
+
+part driven
+gear 0 0 size large thin steps
+bore 0 0 boreRadius 32
+bolts 0 0 ring 8 drill 24
+extrude stock
+
+place primary driver 0 0 0
+place secondary driven centers 0 0 180/large
+motor input 0 0 360
+drive primary input 1 1
+drive secondary input -small large

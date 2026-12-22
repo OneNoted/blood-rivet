@@ -1,6 +1,7 @@
 namespace rivet
 
 struct Part {
+    gear: Gear = Gear {},
     datums: Vec<Datum>,
     topology: Topology,
     name: str,
@@ -20,6 +21,7 @@ struct Model {
 }
 
 struct Sketch {
+    gear: Gear = Gear {},
     datums: Vec<Datum> = [],
     holes: Vec<Loop> = [],
     closed: bool = false,
@@ -56,7 +58,7 @@ fn finish_part(mut model: Model, sketch: Sketch, args: Vec<str>) -> str {
         return "${sketch.name}: extrusion topology differs from sketch"
     }
     model.parts.push(Part {
-        datums: sketch.datums.clone(),
+        gear: sketch.gear, datums: sketch.datums.clone(),
         topology: topology,
         name: sketch.name.clone(), line: sketch.line,
         shape: shape, height: height.value, mesh: mesh
@@ -67,6 +69,7 @@ fn finish_part(mut model: Model, sketch: Sketch, args: Vec<str>) -> str {
 fn statement(mut model: Model, mut sketch: Sketch, args: Vec<str>, line: u64) -> str {
     let op = args[0]
     if sketch.name != "" {
+        if op == "gear" { return gear_profile(mut sketch, model.params.values, args) }
         if op == "datum" { return define_datum(mut sketch, model.params.values, args) }
         if op == "circle" || op == "capsule" {
             if sketch.points.len() != 0 { return "$op requires an empty profile" }

@@ -41,3 +41,6 @@ run = "python3 tools/gears.py"
 
 [tasks.poses]
 run = "python3 tools/posecheck.py"
+
+[tasks.studio]
+run = "python3 tools/studio.py"

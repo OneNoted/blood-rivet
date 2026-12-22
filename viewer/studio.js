@@ -155,6 +155,14 @@ function measure() {
 }
 
 function update() {
+    if (scene.trail) {
+        const t = scene.trail;
+        const body = doc.bodies[t.instance];
+        const available = !!activeTrail({...view, trails: true}, doc);
+        el("trail").disabled = !available;
+        el("trail").title = available ? "Seek " + body.item.name + "." + body.part.datums[t.datum].name +
+            " by clicking the sampled path" : "Restore initial placements, other inputs and full views to show the sampled path";
+    }
     const selected = doc.bodies[view.selected];
     if (selected) {
         info("pose", [["World X", mm(selected.pose[0]) + " mm"], ["World Y", mm(selected.pose[1]) + " mm"],
@@ -226,6 +234,7 @@ function setupMotor() {
     el("motion").hidden = !scene.motors.length;
     if (!scene.motors.length) return;
     scene.motors.forEach(m => el("motor").add(new Option(m.name, m.name)));
+    if (scene.trail) el("motor").selectedIndex = scene.trail.motor;
     el("motor").onchange = changeMotor;
     el("play").onclick = () => {
         if (playing) return endGesture();

@@ -25,6 +25,12 @@ function setupCamera() {
         };
     }
     el("fit").onclick = fit;
+    el("trail").hidden = !scene.trail;
+    el("trail").onclick = () => {
+        view.trails = !view.trails;
+        el("trail").setAttribute("aria-pressed", String(view.trails));
+        fit();
+    };
     const pointers = new Map();
     let drag;
     const distance = () => {
@@ -79,9 +85,19 @@ function setupCamera() {
     canvas.onpointerup = e => {
         if (drag && !drag.moved && !drag.pan) {
             const {x, y} = position(e);
-            const id = view.pick(x, y);
-            chooseBody(id);
-            if (id < 0) switchPanel("");
+            const value = seekSample(view, doc, x, y);
+            if (value !== null) {
+                endGesture();
+                el("motor").selectedIndex = scene.trail.motor;
+                changeMotor();
+                startGesture();
+                doc.move(scene.trail.motor, value);
+                endGesture();
+            } else {
+                const id = view.pick(x, y);
+                chooseBody(id);
+                if (id < 0) switchPanel("");
+            }
         }
         pointers.delete(e.pointerId);
         drag = null;

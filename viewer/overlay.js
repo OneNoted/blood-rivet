@@ -92,3 +92,79 @@ function drawOverlay(ctx, w, h, camera, visible, markers, selected) {
     const label = length >= 1000 ? length / 1000 + " mm" : length + " µm";
     ctx.fillText(label, right - span / 2, h - 36);
 }
+
+function activeTrail(view, assembly) {
+    const {scene, state} = assembly;
+    const t = scene.trail;
+    if (!t || !view.trails || view.hidden.has(t.instance) || view.explode || view.cut !== 100) return null;
+    const altered = scene.motors.some((m, i) => i !== t.motor && m.value !== state.motors[i]);
+    if (altered) return null;
+    for (const [i, item] of scene.instances.entries()) {
+        const pose = item.mate ? [item.mate[3]] : item.reference;
+        if (pose.some((v, k) => v !== state.offsets[i][k])) return null;
+    }
+    return t;
+}
+
+function trailBounds(trail) {
+    const [a, b] = trail.box;
+    const points = trail.samples.map(s => s.slice(1, 4));
+    for (const x of [a[0], b[0]]) {
+        for (const y of [a[1], b[1]]) {
+            for (const z of [a[2], b[2]]) points.push([x, y, z]);
+        }
+    }
+    return points;
+}
+
+function drawTrail(ctx, view, assembly) {
+    const trail = activeTrail(view, assembly);
+    view.samples = [];
+    if (!trail) return;
+    const project = point => {
+        const [x, y] = view.camera.project(point);
+        return [x + view.canvas.clientWidth / 2, y + view.canvas.clientHeight / 2];
+    };
+    ctx.save();
+    ctx.beginPath();
+    for (const [value, x, y, z] of trail.samples) {
+        const pos = project([x, y, z]);
+        view.samples.push({pos, value});
+        ctx.lineTo(...pos);
+    }
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "#0e1a24bf";
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.strokeStyle = "#ffda8b";
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    const increment = Math.ceil(view.samples.length / 28);
+    ctx.fillStyle = "#fff4d2";
+    for (let i = 0; i < view.samples.length; i += increment) {
+        ctx.beginPath();
+        ctx.arc(...view.samples[i].pos, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    const current = project(assembly.bodies[trail.instance].datums[trail.datum]);
+    ctx.beginPath();
+    ctx.arc(...current, 6, 0, Math.PI * 2);
+    ctx.fillStyle = "#ffbd4b";
+    ctx.strokeStyle = "#1f2c37";
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+}
+
+function seekSample(view, assembly, x, y) {
+    if (!activeTrail(view, assembly)) return null;
+    let distance = 10, target = null;
+    for (const {pos, value} of view.samples) {
+        const d = Math.hypot(pos[0] - x, pos[1] - y);
+        if (d < distance) {
+            distance = d;
+            target = value;
+        }
+    }
+    return target;
+}

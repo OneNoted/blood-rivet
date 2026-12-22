@@ -163,6 +163,8 @@ class Viewport {
         this.explode = 0;
         this.selected = -1;
         this.grid = true;
+        this.trails = true;
+        this.samples = [];
         this.markers = false;
     }
     visible(assembly) {
@@ -170,6 +172,8 @@ class Viewport {
     }
     fit(assembly) {
         const points = this.visible(assembly).flatMap(b => b.vertices);
+        const trail = activeTrail(this, assembly);
+        if (trail) points.push(...trailBounds(trail));
         this.camera.fit(points, this.canvas.clientWidth, this.canvas.clientHeight);
     }
     pick(x, y) {
@@ -212,6 +216,7 @@ class Viewport {
         image.finish(ctx, this.selected);
         ctx.save();
         ctx.scale(r, r);
+        drawTrail(ctx, this, assembly);
         drawOverlay(ctx, w, h, camera, visible, this.markers, this.selected);
         ctx.restore();
     }

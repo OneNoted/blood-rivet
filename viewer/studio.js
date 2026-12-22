@@ -4,7 +4,7 @@ const encoded = el("draft").textContent.trim();
 const source = new TextDecoder().decode(Uint8Array.from(encoded.match(/../g), v => parseInt(v, 16)));
 const doc = new Assembly(scene);
 const view = new Viewport(el("model"));
-const slug = scene.parts[scene.instances[0].part].name;
+const slug = scene.design || scene.parts[scene.instances[0].part].name;
 const shown = n => Number(n.toFixed(3)).toString();
 let pending = false;
 let gesture = null;
@@ -14,6 +14,14 @@ let last = 0;
 let cursor = 0;
 const original = initialState(scene);
 view.alerts = new Set();
+
+const unitSymbol = unit => unit === "deg" ? "°" : " " + unit;
+function timeDisplay(value, unit) {
+    const total = Math.round(Math.abs(value) * (unit === "min" ? 60 : 1) / 1000);
+    const two = n => String(n).padStart(2, "0");
+    return (value < 0 ? "-" : "") + two(Math.floor(total / 3600)) + ":" +
+        two(Math.floor(total / 60) % 60) + ":" + two(total % 60);
+}
 
 function jump(value) {
     endGesture();
@@ -33,7 +41,7 @@ function review() {
         if (el("events").childElementCount >= 100) continue;
         const button = document.createElement("button");
         button.textContent = scene.instances[a].name + " / " + scene.instances[b].name;
-        const angle = k => shown(t.samples[k][0] / 1000) + "°";
+        const angle = k => shown(t.samples[k][0] / 1000) + unitSymbol(scene.motors[t.motor].unit);
         const range = document.createElement("span");
         range.textContent = first === last ? angle(first) : angle(first) + " to " + angle(last);
         button.append(range);
@@ -240,6 +248,10 @@ function update() {
     const axis = el("motor").selectedIndex;
     if (axis >= 0) {
         const value = doc.state.motors[axis];
+        const unit = scene.motors[axis].unit;
+        el("clock").hidden = unit === "deg";
+        if (unit !== "deg") el("clock").textContent = timeDisplay(value, unit);
+        el("unit").textContent = unitSymbol(unit);
         el("position").value = value;
         if (document.activeElement !== el("degrees")) el("degrees").value = mm(value);
     }

@@ -69,6 +69,7 @@
                     <button id="markers" aria-pressed="false">Datums</button>
                 </div>
             </div>
+            <output id="clock" hidden></output>
             <div id="notice" role="status" hidden></div>
         </div>
         <div id="motion">
@@ -81,8 +82,8 @@
                 <option value="2">2×</option>
             </select>
             <select id="motor" aria-label="Select motor"></select>
-            <input type="range" id="position" aria-label="Motor angle">
-            <input type="number" step="0.001" id="degrees" aria-label="Motor angle in degrees"><span>°</span>
+            <input type="range" id="position" aria-label="Motor input">
+            <input type="number" step="0.001" id="degrees" aria-label="Motor value"><span id="unit">°</span>
         </div>
     </article>
     <aside id="inspector">

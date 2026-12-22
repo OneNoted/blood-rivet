@@ -192,3 +192,15 @@ nav { display: none }
     #motion input[type=range] { grid-column: 1 / -1; grid-row: 1; margin: 0 }
     #motion #motor { max-width: 100% }
 }
+#clock {
+    position: absolute;
+    top: 67px;
+    left: 18px;
+    font: 15px var(--mono);
+    color: #bff1ec;
+    border-radius: 6px;
+    padding: 5px 10px;
+    background: #101923d9;
+    pointer-events: none;
+}
+@media (max-width: 500px) { #clock { top: 96px; left: 10px } }

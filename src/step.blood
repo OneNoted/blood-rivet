@@ -60,7 +60,7 @@ fn start_step(name: str) -> Step {
     file
 }
 
-fn step_product(mut file: Step, name: str, representation: u64) -> u64 {
+fn step_product(mut file: Step, name: str, representation: u64) -> Product {
     let context = file.product_context
     let part = file.part_context
     let product = entity(mut file, "PRODUCT('$name','$name','',(#$context))")
@@ -69,10 +69,10 @@ fn step_product(mut file: Step, name: str, representation: u64) -> u64 {
     let definition = entity(mut file, "PRODUCT_DEFINITION('design','',#$version,#$part)")
     let shape = entity(mut file, "PRODUCT_DEFINITION_SHAPE('','',#$definition)")
     let _ = entity(mut file, "SHAPE_DEFINITION_REPRESENTATION(#$shape,#$representation)")
-    definition
+    Product { shape: shape, definition: definition, representation: representation }
 }
 
-copy struct Product { definition: u64 = 0, representation: u64 = 0 }
+copy struct Product { shape: u64 = 0, definition: u64 = 0, representation: u64 = 0 }
 
 fn step_definition(mut file: Step, part: Part) -> Product {
     let body = step_solid(mut file, part)
@@ -80,8 +80,9 @@ fn step_definition(mut file: Step, part: Part) -> Product {
     let units = file.units
     let rep = entity(mut file, "ADVANCED_BREP_SHAPE_REPRESENTATION('',(#$axes,#$body),#$units)")
     let id = step_product(mut file, part.name, rep)
-    step_stock(mut file, id, body, part.material)
-    Product { definition: id, representation: rep }
+    step_stock(mut file, id.definition, body, part.material)
+    step_validation(mut file, id.shape, body, part)
+    id
 }
 
 fn step_part(part: Part) -> Output {

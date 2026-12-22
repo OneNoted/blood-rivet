@@ -1,0 +1,29 @@
+namespace rivet
+
+fn powered_unit(mut file: Step, mm_unit: u64, power: i64) -> u64 {
+    let member = entity(mut file, "DERIVED_UNIT_ELEMENT(#$mm_unit,$power.)")
+    entity(mut file, "DERIVED_UNIT((#$member))")
+}
+
+fn step_validation(mut file: Step, shape: u64, body: u64, part: Part) {
+    let context = file.units
+    let aspect = entity(mut file, "SHAPE_ASPECT('','',#$shape,.F.)")
+    let target = entity(mut file, "PROPERTY_DEFINITION('shape with specific properties','properties for subshape',#$aspect)")
+    let rep = entity(mut file, "SHAPE_REPRESENTATION('',(#$body),#$context)")
+    let _ = entity(mut file, "SHAPE_DEFINITION_REPRESENTATION(#$target,#$rep)")
+    let unit = entity(mut file, "(LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.))")
+    let surface = powered_unit(mut file, unit, 2)
+    let space = powered_unit(mut file, unit, 3)
+    let sides = path_length(part.shape) * part.height.to_f64()
+    let area = six_places((part.shape.twice_area.to_f64() + sides) / 1000000.0)
+    let volume = half_units(part.shape.twice_area * part.height, 9)
+    let local = uniform_mass(part, 1.0)
+    let center = "(${six_places(local.x)},${six_places(local.y)},${six_places(local.z)})"
+    let a = entity(mut file, "MEASURE_REPRESENTATION_ITEM('surface area measure',AREA_MEASURE($area),#$surface)")
+    let v = entity(mut file, "MEASURE_REPRESENTATION_ITEM('volume measure',VOLUME_MEASURE($volume),#$space)")
+    let c = entity(mut file, "CARTESIAN_POINT('centre point',$center)")
+    let key = "geometric validation property"
+    step_property(mut file, aspect, key, "surface area", a)
+    step_property(mut file, aspect, key, "volume", v)
+    step_property(mut file, aspect, key, "centroid", c)
+}

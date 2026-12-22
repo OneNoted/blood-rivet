@@ -26,9 +26,13 @@ fn merge_mass(a: Mass, b: Mass) -> Mass {
 }
 
 fn local_mass(part: Part) -> Mass {
+    uniform_mass(part, grams(part))
+}
+
+fn uniform_mass(part: Part, total: f64) -> Mass {
     let p = part.shape
     let result = Mass {}
-    let factor = grams(part) / p.twice_area.to_f64()
+    let factor = total / p.twice_area.to_f64()
     for f in p.cap {
         let a = p.points[f.a]
         let b = p.points[f.b]

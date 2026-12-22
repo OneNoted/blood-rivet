@@ -71,5 +71,22 @@ test "material, density and stock color attach once to each reusable part" {
 
 test "leave unknown material properties unspecified" {
     let text = step_part(pierced()).text
-    assert !text.contains("COLOUR_RGB(") && !text.contains("PROPERTY_DEFINITION(")
+    assert !text.contains("COLOUR_RGB(") && !text.contains("PROPERTY_DEFINITION('material property'")
+}
+
+test "reference measures use local units and work without a material" {
+    let model = parse_model(peg_source(), [])
+    let text = step_part(model.parts[0]).text
+    assert text.contains("AREA_MEASURE(36.000000)")
+    assert text.contains("VOLUME_MEASURE(12.0000000000)")
+    assert text.contains("CARTESIAN_POINT('centre point',(1.000000,1.333333,1.000000))")
+    assert text.split("PROPERTY_DEFINITION('geometric validation property'").len() == 4
+}
+
+test "reference area includes inner wall surfaces" {
+    let source = "part frame\npoint 0 0\npoint 10 0\npoint 10 10\npoint 0 10\nhole\npoint 1 1\npoint 1 3\npoint 3 3\npoint 3 1\nextrude 2"
+    let text = step_part(parse_model(source, []).parts[0]).text
+    assert text.contains("AREA_MEASURE(288.000000)")
+    assert text.contains("VOLUME_MEASURE(192.0000000000)")
+    assert text.contains("(5.125000,5.125000,1.000000)")
 }

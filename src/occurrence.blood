@@ -36,8 +36,7 @@ fn step_assembly(model: Model, selected: str) -> Output {
     if indices.len() == 0 { return Output { problem: "unknown instance $selected" } }
     let units = file.units
     let rep = entity(mut file, "SHAPE_REPRESENTATION('',${refs(frames)},#$units)")
-    let definition = step_product(mut file, name, rep)
-    let root = Product { definition: definition, representation: rep }
+    let root = step_product(mut file, name, rep)
     let parts: Vec<Product> = []
     for part in model.parts { parts.push(Product {}) }
     for i: u64 in 0..indices.len() {

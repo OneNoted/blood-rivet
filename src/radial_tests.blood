@@ -1,0 +1,40 @@
+namespace rivet
+
+test "four polygon windows retain webs and a central boss with exact symmetry" {
+    let source = "part rotor\ncircle 1 2 20 48\nbore 1 2 2 16\nwindows 1 2 5 17 4 60 6 30\nextrude 4"
+    let m = parse_model(source, [])
+    assert m.problem == "" && m.parts[0].topology.handles == 5
+    let shape = m.parts[0].shape
+    assert shape.bounds[3] == 78
+    let first = shape.points[64]
+    let last = shape.points[77]
+    assert first.x == 6000 && first.y == 2000
+    assert last.x == 18000 && last.y == 2000
+    for i: u64 in 64..78 {
+        assert shape.points[i + 28].x + shape.points[i].x == 2000
+        assert shape.points[i + 28].y + shape.points[i].y == 4000
+    }
+}
+
+test "dial tick endpoints follow a radial line with capsule ends" {
+    let src = "part face\ncircle 0 0 30 48\nbore 0 0 20 48\nticks 0 0 24 28 12 0.6 8 90\nextrude 1"
+    let m = parse_model(src, [])
+    assert m.problem == "" && m.parts[0].topology.handles == 13
+    let box = ring_box(m.parts[0].shape, 2)
+    assert box.low.x == -600 && box.high.x == 600
+    assert box.low.y == 23400 && box.high.y == 28600
+}
+
+test "pattern limits preserve material between neighboring features" {
+    let bad = [
+        "windows 0 0 4 8 6 60 3", "windows 0 0 4 8 6 0 3",
+        "ticks 0 0 4 4 5 0.1 8", "ticks 0 0 4 8 20 1 6",
+        "windows 0 0 4 8 5.2 50 4", "windows 0 0 4 8 4 50 0",
+        "ticks 0 0 4 8 5 0.7 5", "ticks 0 0 4 8 80 0.001 32",
+        "windows 0 0 0 8 4 45 4", "ticks 0 0 7 4 6 1 8"
+    ]
+    for spec in bad {
+        let m = parse_model("part disk\ncircle 0 0 10 24\n$spec\nextrude 1", [])
+        assert m.problem.starts_with("line 3:")
+    }
+}

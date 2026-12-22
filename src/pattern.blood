@@ -71,6 +71,7 @@ fn cut_statement(mut sketch: Sketch, args: Vec<str>, vars: Map<str,i64>) -> str 
     let n = sketch.holes.len()
     if n > 0 && sketch.holes[n - 1].points.len() < 3 { return "finish the previous hole first" }
     let op = args[0]
+    if op == "windows" || op == "ticks" { return radial_pattern(mut sketch, vars, args) }
     if op == "bolts" { return bolt_circle(mut sketch, args, vars) }
     if op == "hole" {
         if args.len() != 1 { return "hole must be followed by point statements" }

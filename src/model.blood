@@ -79,7 +79,7 @@ fn statement(mut model: Model, mut sketch: Sketch, args: Vec<str>, line: u64) ->
             sketch.closed = true
             return ""
         }
-        if op == "hole" || op == "bore" || op == "bolts" || op == "slot" {
+        if op == "hole" || op == "bore" || op == "bolts" || op == "slot" || op == "windows" || op == "ticks" {
             return cut_statement(mut sketch, args, model.params.values)
         }
         if op == "point" {

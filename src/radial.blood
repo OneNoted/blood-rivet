@@ -1,0 +1,80 @@
+namespace rivet
+
+copy struct Radial {
+    center: Point,
+    inner: i64,
+    outer: i64,
+    count: u64,
+    width: i64,
+    segments: u64,
+    index: f64
+}
+
+fn radial_limit(pattern: Radial, ticks: bool, budget: u64) -> str {
+    if pattern.inner < 1 || pattern.outer <= pattern.inner { return "expected 0 < inner radius < outer radius" }
+    if pattern.width <= 0 { return "opening angle or tick radius must be positive" }
+    let n = pattern.segments
+    let size = 2 * (n + 1)
+    if ticks {
+        if n < 4 || n > 254 || n % 2 != 0 { return "use an even count of 4 to 254 arc facets" }
+        let limit = pattern.inner.to_f64() * (PI / pattern.count.to_f64()).sin()
+        if pattern.width.to_f64() >= limit { return "neighboring ticks meet at their inner ends" }
+        size = n + 2
+    } else {
+        if pattern.width * pattern.count.to_i64() >= 360000 { return "leave a web between windows" }
+        if n == 0 { return "window arcs need at least one segment" }
+    }
+    if size * pattern.count > budget { return "radial pattern exceeds $PROFILE_LIMIT boundary points" }
+    ""
+}
+
+fn sector(pattern: Radial, center_angle: f64) -> Loop requires pattern.segments > 0 {
+    let n = pattern.segments
+    let span = pattern.width.to_f64() * PI / 180000.0
+    let start = center_angle - 0.5 * span
+    let ring = Loop {}
+    for i: u64 in 0..n + 1 {
+        let a = start + span * i.to_f64() / n.to_f64()
+        ring.points.push(polar(pattern.center, pattern.outer, a))
+    }
+    for i: u64 in 0..n + 1 {
+        let a = start + span * (n - i).to_f64() / n.to_f64()
+        ring.points.push(polar(pattern.center, pattern.inner, a))
+    }
+    ring
+}
+
+fn radial_slot(pattern: Radial, angle: f64) -> Loop {
+    let a = polar(pattern.center, pattern.inner, angle)
+    let b = polar(pattern.center, pattern.outer, angle)
+    capsule(a, b, pattern.width, pattern.segments)
+}
+
+fn radial_pattern(mut sketch: Sketch, vars: Map<str,i64>, args: Vec<str>) -> str {
+    let ticks = args[0] == "ticks"
+    if args.len() < 8 || args.len() > 9 {
+        if ticks { return "expected ticks X Y INNER OUTER COUNT RADIUS FACETS [ANGLE]" }
+        return "expected windows X Y INNER OUTER COUNT DEGREES SEGMENTS [ANGLE]"
+    }
+    let parsed = arguments(args, 1, vars)
+    if parsed.problem != "" { return parsed.problem.clone() }
+    let v = parsed.values
+    if v[4] < 2000 || v[4] % 1000 != 0 { return "use a whole number of at least two openings" }
+    if v[6] < 1000 || v[6] % 1000 != 0 { return "expected a positive whole segment count" }
+    let index = if v.len() == 8 { v[7].to_f64() * PI / 180000.0 } else { 0.0 }
+    let p = Radial {
+        center: xy(v[0], v[1]), inner: v[2], outer: v[3],
+        count: (v[4] / 1000).to_u64(), width: v[5], segments: (v[6] / 1000).to_u64(),
+        index: index
+    }
+    let problem = radial_limit(p, ticks, point_budget(sketch))
+    if problem != "" { return problem }
+    for i: u64 in 0..p.count {
+        let angle = p.index + 2.0 * PI * i.to_f64() / p.count.to_f64()
+        let cut = if ticks { radial_slot(p, angle) } else { sector(p, angle) }
+        if cut.problem != "" { return cut.problem.clone() }
+        sketch.holes.push(cut)
+    }
+    sketch.closed = true
+    ""
+}

@@ -1,0 +1,15 @@
+param size 48
+param holeRadius 5
+param spokes 6
+param opening 46
+param stock 4
+let inner holeRadius+6
+let outer size-11
+require outer > inner Enlarge the wheel for this hub
+require opening*spokes < 360 Leave a web between cuts
+part handwheel
+circle 0 0 size 96
+bore 0 0 holeRadius 32
+windows 0 0 inner outer spokes opening 12 30
+ticks 0 0 size-7 size-3 24 1 8
+extrude stock

@@ -166,3 +166,14 @@ mise run layout
 ```
 
 All six gears fit on one sheet. The [nesting guide](docs/releases/v0.11.0.md) covers margin and spacing, stock groups, grain direction and printing the pick list. Use `sheet` for full-scale paths and `map` for the annotated A4 key.
+
+## Move a design into another CAD system
+
+```sh
+mise run run -- step examples/meridian.riv clock.step time=610
+mise run run -- step examples/meridian.riv wheel.step --part=hourWheel
+mise run run -- step examples/meridian.riv position.step --instance=hours
+mise run step
+```
+
+[STEP export](docs/releases/v0.12.0.md) writes planar solids with named occurrences, local validation properties and optional material data. The optional verification task needs Open CASCADE’s DRAWEXE with MODELING and XDE.

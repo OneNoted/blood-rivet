@@ -1,0 +1,91 @@
+namespace rivet
+
+struct Datum { name: str, pose: Pose = Pose {} }
+
+copy struct Joint {
+    linked: bool = false,
+    parent: u64 = 0,
+    remote: u64 = 0,
+    local: u64 = 0,
+    offset: i64 = 0
+}
+
+fn datum_index(datums: Vec<Datum>, name: str) -> u64 {
+    for i: u64 in 0..datums.len() {
+        if datums[i].name == name { return i }
+    }
+    datums.len()
+}
+
+fn define_datum(mut sketch: Sketch, vars: Map<str,i64>, args: Vec<str>) -> str {
+    if args.len() < 5 || args.len() > 6 || !identifier(args[1]) { return "expected datum ID X Y Z [ANGLE]" }
+    if datum_index(sketch.datums, args[1]) < sketch.datums.len() { return "duplicate datum ${args[1]}" }
+    if sketch.datums.len() > 128 { return "part exceeds 128 custom datums" }
+    let dims = arguments(args, 2, vars)
+    if dims.problem != "" { return "datum ${args[1]}: ${dims.problem}" }
+    let v = dims.values
+    let origin = Point { x: v[0], y: v[1], z: v[2] }
+    let angle = if v.len() == 4 { v[3] } else { 0i64 }
+    sketch.datums.push(Datum { name: args[1].clone(), pose: Pose { origin: origin, angle: angle } })
+    ""
+}
+
+fn compose(parent: Pose, datum: Pose) -> Pose {
+    Pose {
+        origin: transform(datum.origin, rotation(parent.angle), parent.origin),
+        angle: parent.angle + datum.angle
+    }
+}
+
+fn world_datum(model: Model, index: u64, datum: u64) -> Pose {
+    let item = model.instances[index]
+    compose(item.pose, model.parts[item.part].datums[datum].pose)
+}
+
+fn aligned(target: Pose, local: Pose, offset: i64) -> Pose {
+    let angle = target.angle + offset - local.angle
+    let delta = transform(local.origin, rotation(angle), Point {})
+    Pose { origin: difference(target.origin, delta), angle: angle }
+}
+
+fn mate(mut model: Model, args: Vec<str>, line: u64) -> str {
+    if args.len() < 6 || args.len() > 7 { return "expected mate ID PART LOCAL PARENT REMOTE [ANGLE]" }
+    let part = part_index(model.parts, args[2])
+    if part == model.parts.len() { return "unknown part ${args[2]}" }
+    let parent = instance_index(model, args[4])
+    if parent == model.instances.len() { return "mate requires an earlier instance ${args[4]}" }
+    let from = model.parts[part].datums
+    let to = model.parts[model.instances[parent].part].datums
+    let local = datum_index(from, args[3])
+    let remote = datum_index(to, args[5])
+    if local == from.len() { return "unknown datum ${args[2]}.${args[3]}" }
+    if remote == to.len() { return "unknown datum ${args[4]}.${args[5]}" }
+    let offset: i64 = 0
+    if args.len() == 7 {
+        let d = dimension(args[6], model.params.values)
+        if d.problem != "" { return d.problem.clone() }
+        offset = d.value
+    }
+    let target = world_datum(model, parent, remote)
+    let pose = aligned(target, from[local].pose, offset)
+    let index = model.instances.len()
+    let problem = add_instance(mut model, args[1], part, pose, line)
+    if problem != "" { return problem }
+    model.instances[index].joint = Joint { linked: true, parent: parent, local: local, remote: remote, offset: offset }
+    ""
+}
+
+fn datum_table(model: Model) -> Output {
+    if model.instances.len() == 0 { return Output { problem: "datums requires placed instances" } }
+    let text = "instance,datum,x_mm,y_mm,z_mm,angle_deg"
+    for i: u64 in 0..model.instances.len() {
+        let item = model.instances[i]
+        let datums = model.parts[item.part].datums
+        for j: u64 in 0..datums.len() {
+            let frame = world_datum(model, i, j)
+            let p = frame.origin
+            text.push("\n${item.name},${datums[j].name},${mm(p.x)},${mm(p.y)},${mm(p.z)},${fixed(frame.angle, 3)}")
+        }
+    }
+    Output { text: text }
+}

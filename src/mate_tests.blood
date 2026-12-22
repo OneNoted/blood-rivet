@@ -1,0 +1,38 @@
+namespace rivet
+
+fn lever() -> str {
+    "part lever\ndatum root 2 0 0 15\ndatum tip 12 0 2 30\npoint 0 -2\npoint 14 -2\npoint 14 2\npoint 0 2\nextrude 2\n"
+}
+
+test "chain aligns both local frames and offsets across multiple levels" {
+    let source = "${lever()}place a lever 10 5 1 90\nmate b lever root a tip -15\nmate c lever origin b tip 60"
+    let m = parse_model(source, [])
+    assert m.problem == "" && m.instances.len() == 3
+    let table = placement_list(m)
+    assert table.contains("b,lever,10.000,15.000,3.000,90.000")
+    assert table.contains("c,lever,10.000,27.000,5.000,180.000")
+    let datums = produce(request(["datums", "in"]), m)
+    assert datums.text.contains("a,tip,10.000,17.000,3.000,120.000")
+    assert datums.text.contains("b,root,10.000,17.000,3.000,105.000")
+}
+
+test "an offset anchor retains micron coincidence around a rotating root" {
+    let src = "param spin 0\n${lever()}place a lever 5 -2 0 spin\nmate b lever root a tip spin"
+    for spin in ["0", "33.312", "-55.621", "240", "679.995"] {
+        let m = parse_model(src, ["spin=$spin"])
+        assert m.problem == ""
+        let a = world_datum(m, 0, 2)
+        let b = world_datum(m, 1, 1)
+        assert a.origin.x == b.origin.x && a.origin.y == b.origin.y && a.origin.z == b.origin.z
+    }
+}
+
+test "unused and invalid datums have predictable diagnostics" {
+    for spec in ["mate a lever root a tip", "place a lever 0 0 0\nmate b lever neck a tip", "place a lever 0 0 0\nmate b lever root a neck", "mate b missing origin a tip"] {
+        assert parse_model("${lever()}$spec", []).problem.contains("line")
+    }
+    for spec in ["datum root 0 0 1\ndatum root 2 0 1", "datum origin 0 0 0", "datum 5 0 0 1", "datum label 0 1"] {
+        assert parse_model("part a\n$spec\ncircle 0 0 1 10\nextrude 1", []).problem.contains("datum")
+    }
+    assert produce(request(["datums", "in"]), parse_model(lever(), [])).problem != ""
+}

@@ -1,6 +1,7 @@
 namespace rivet
 
 struct Instance {
+    joint: Joint = Joint {},
     name: str,
     part: u64,
     line: u64,

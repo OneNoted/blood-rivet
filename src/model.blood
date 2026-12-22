@@ -1,6 +1,7 @@
 namespace rivet
 
 struct Part {
+    datums: Vec<Datum>,
     topology: Topology,
     name: str,
     line: u64,
@@ -18,6 +19,7 @@ struct Model {
 }
 
 struct Sketch {
+    datums: Vec<Datum> = [],
     holes: Vec<Loop> = [],
     closed: bool = false,
     name: str = "",
@@ -55,6 +57,7 @@ fn finish_part(mut model: Model, sketch: Sketch, args: Vec<str>) -> str {
         return "${sketch.name}: extrusion topology differs from sketch"
     }
     model.parts.push(Part {
+        datums: sketch.datums.clone(),
         topology: topology,
         name: sketch.name.clone(), line: sketch.line,
         shape: shape, height: height.value, mesh: mesh
@@ -65,6 +68,7 @@ fn finish_part(mut model: Model, sketch: Sketch, args: Vec<str>) -> str {
 fn statement(mut model: Model, mut sketch: Sketch, args: Vec<str>, line: u64) -> str {
     let op = args[0]
     if sketch.name != "" {
+        if op == "datum" { return define_datum(mut sketch, model.params.values, args) }
         if op == "circle" || op == "capsule" {
             if sketch.points.len() != 0 { return "$op requires an empty profile" }
             let ring = if op == "circle" { circle(args, model.params.values) } else { obround(args, model.params.values) }
@@ -87,6 +91,7 @@ fn statement(mut model: Model, mut sketch: Sketch, args: Vec<str>, line: u64) ->
         }
         return "unexpected statement $op inside ${sketch.name}"
     }
+    if op == "mate" { return mate(mut model, args, line) }
     if op == "place" { return place(mut model, args, line) }
     if model.instances.len() > 0 { return "define all parts before placement" }
     if model.parts.len() > 0 && op != "part" { return "expected part or place" }
@@ -96,7 +101,7 @@ fn statement(mut model: Model, mut sketch: Sketch, args: Vec<str>, line: u64) ->
         if args.len() != 2 || !identifier(args[1]) { return "expected part NAME" }
         let prior = part_index(model.parts, args[1])
         if prior < model.parts.len() { return "duplicate part ${args[1]} from line ${model.parts[prior].line}" }
-        sketch = Sketch { name: args[1].clone(), line: line }
+        sketch = Sketch { name: args[1].clone(), line: line, datums: [Datum { name: "origin" }] }
         return ""
     }
     "unknown statement $op"

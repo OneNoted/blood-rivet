@@ -1,0 +1,49 @@
+param shoulder 25
+param elbow 60
+param wrist -45
+param reach 40
+param stock 4
+param pin 2
+param fit 0.25
+let drill pin+fit
+require drill < 5 Leave a web around each bearing
+require reach > 20 Allow room for the wrist
+
+part base
+circle 0 0 21 64
+bore 0 0 drill 24
+bolts 0 0 15 4 2.5 24 45
+datum shoulder 0 0 stock
+datum seat 0 0 -0.5
+extrude stock
+
+part link
+capsule -reach/2 0 reach/2 0 6 16
+bore -reach/2 0 drill 24
+bore reach/2 0 drill 24
+datum joint -reach/2 0 0
+datum wrist reach/2 0 stock
+datum seat reach/2 0 -0.5
+extrude stock
+
+part nib
+point -6 -5
+point 8 -5
+point 22 0
+point 8 5
+point -6 5
+bore 0 0 drill 24
+datum pen 22 0 stock
+extrude stock
+
+part axle
+circle 0 0 pin 24
+extrude 2*stock+1
+
+place table base 0 0 0
+mate upper link joint table shoulder shoulder
+mate lower link joint upper wrist elbow
+mate tool nib origin lower wrist wrist
+mate first axle origin table seat
+mate second axle origin upper seat
+mate third axle origin lower seat

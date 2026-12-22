@@ -20,6 +20,8 @@ def check(folder, name):
 
 
 if __name__ == "__main__":
+    paths = ["viewer/model.js", "viewer/render.js", "viewer/overlay.js", "tools/rastercheck.cjs"]
+    subprocess.run(["node", "-"], input="\n".join(Path(p).read_text() for p in paths), text=True, check=True)
     with tempfile.TemporaryDirectory() as work:
         for name in ("fork", "indicator", "arm", "reducer"):
             check(Path(work), name)

@@ -2,6 +2,8 @@
 
 A parametric solid modeler for designing parts, assemblies and technical drawings in Blood.
 
+[Model language and limits](docs/reference.md) · [Scene format](docs/scene.md) · [Release notes](docs/releases/)
+
 ## Build
 
 Install [mise](https://mise.jdx.dev/) and review [mise.toml](mise.toml). Mise builds the pinned [Transfusion](https://github.com/AfkaraLP/transfusion) interpreter once and shares it between projects.
@@ -72,7 +74,7 @@ extrude stock
 
 Save as `wedge.riv` and run `mise run run -- stl wedge.riv wedge.stl width=40`. Every instruction takes one line. Blank lines are optional.
 
-* `param NAME EXPR` declares a dimension with a default. Only parameters accept command-line overrides.
+* `param NAME EXPR` declares a dimension with a default. Parameters and motors accept command-line overrides.
 * `let NAME EXPR` derives a value. Names start with an ASCII letter and contain up to 64 letters, digits or underscores. Define each name once before use.
 * `require LEFT OP RIGHT MESSAGE` checks a relation. Use `<`, `<=`, `>`, `>=`, `==` or `!=`. Separate the operator with spaces. The message is optional.
 * `part NAME` starts a single profile. Add 3 to 2,048 `point X Y` lines in boundary order, then `extrude HEIGHT`. The final edge closes automatically. Do not repeat the first point.

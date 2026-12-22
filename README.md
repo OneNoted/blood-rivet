@@ -142,3 +142,16 @@ mise run gears
 ```
 
 The [gear guide](docs/releases/v0.7.0.md) covers external involute gears, thinning and fit diagnostics. The 2,048-point combined contour limit supersedes the earlier limits on hand-built outlines and holes. The circle and capsule facet limits still apply.
+
+## Repair a mesh and edit its stock
+
+```sh
+mise run run -- bstl examples/flange.riv plate.stl
+mise run run -- inspect plate.stl
+mise run run -- orient plate.stl outward.stl
+mise run run -- recover outward.stl stock.riv
+mise run run -- view stock.riv thicker.html stock1=7
+mise run stl
+```
+
+The [STL guide](docs/releases/v0.10.0.md) covers ASCII and binary imports, normal diagnostics and reconstruction. Recovery targets vertical extrusions with planar caps. Keep the original model when available because STL carries no parametric design history.

@@ -1,7 +1,7 @@
 namespace rivet
 
 fn part_writer(cmd: str) -> bool {
-    cmd == "stl" || cmd == "cut" || cmd == "dxf"
+    cmd == "draw" || cmd == "stl" || cmd == "cut" || cmd == "dxf"
 }
 
 fn part_output(cmd: str, part: Part) -> Output {
@@ -37,7 +37,8 @@ fn model_command(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails
         return 0u8
     }
     if !check {
-        let code = save(args[2], part_output(args[0], model.parts[0]))?
+        let out = if args[0] == "draw" { drawing(model) } else { part_output(args[0], model.parts[0]) }
+        let code = save(args[2], out)?
         if code != 0u8 { return code }
     }
     std.sys.Stdio.println(report(model))

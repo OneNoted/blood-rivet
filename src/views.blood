@@ -1,0 +1,70 @@
+namespace rivet
+
+fn ring_box(shape: Profile, id: u64) -> Bounds {
+    let p = shape.points[shape.bounds[id]]
+    let box = Bounds { low: p, high: p }
+    for i: u64 in shape.bounds[id] + 1..shape.bounds[id + 1] {
+        include_point(mut box, shape.points[i])
+    }
+    box
+}
+
+fn plan_view(part: Part, s: Sheet) -> str {
+    let p = part.shape
+    let out = "<g id=\"plan\"><path class=\"edge\" fill=\"#e6f0f1\" fill-rule=\"evenodd\" d=\""
+    for ring: u64 in 1..p.bounds.len() {
+        let start = p.bounds[ring - 1]
+        for i: u64 in start..p.bounds[ring] {
+            let v = p.points[i]
+            out.push(if i == start { "M" } else { "L" })
+            out.push("${mm(paper_x(s, v.x))} ${mm(paper_y(s, v.y))}")
+        }
+        out.push("Z")
+    }
+    out.push("\"/>\n")
+    for id: u64 in 1..p.bounds.len() - 1 {
+        let box = ring_box(p, id)
+        let x = paper_x(s, (box.low.x + box.high.x) / 2)
+        let y = paper_y(s, (box.low.y + box.high.y) / 2)
+        out.push(segment(x - 1900, y, 3800, 0, "cross"))
+        out.push(segment(x, y - 1900, 0, 3800, "cross"))
+    }
+    let plane = paper_y(s, s.plane)
+    out.push(segment(s.left - 5800, plane, s.right - s.left + 11600, 0, "axis"))
+    out.push(annotation(s.left - 4600, plane - 1300, "middle", "label", "A"))
+    out.push(annotation(s.right + 4600, plane - 1300, "middle", "label", "A"))
+    let a = s.right
+    let b = s.right
+    for pt in p.points {
+        let x = paper_x(s, pt.x)
+        if pt.y == s.box.low.y && x < a { a = x }
+        if pt.y == s.box.high.y && x < b { b = x }
+    }
+    out.push(dimension_x(s, p.points))
+    out.push(dimension_y("depth", s.left, s.top, s.bottom, s.box.high.y - s.box.low.y, a, b))
+    out.push("</g>\n")
+    out
+}
+
+fn section_x(s: Sheet, hit: Crossing) -> i64 {
+    let relative = hit.numerator - hit.denominator * s.box.low.x
+    let d = hit.denominator * s.scale.d
+    s.left + (relative * s.scale.n + d / 2) / d
+}
+
+fn section_view(part: Part, s: Sheet) -> str {
+    let out = "<g id=\"section\">\n"
+    out.push(annotation(198000, 144000, "end", "mono", "Y = ${mm(s.plane)}"))
+    let spans = section(part.shape, false, s.plane)
+    for interval in spans {
+        let left = section_x(s, interval.start)
+        let width = section_x(s, interval.end) - left
+        out.push("<rect class=\"edge\" fill=\"url(#hatch)\" x=\"${mm(left)}\" y=\"${mm(s.upper)}\" width=\"${mm(width)}\" height=\"${mm(s.lower - s.upper)}\"/>\n")
+    }
+    if spans.len() > 0 {
+        let start = section_x(s, spans[0].start)
+        out.push(dimension_y("thickness", s.left, s.upper, s.lower, part.height, start, start))
+    }
+    out.push("</g>\n")
+    out
+}

@@ -28,6 +28,7 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { std
     std.sys.Stdio.println("  check INPUT.riv [NAME=VALUE ...]")
     std.sys.Stdio.println("  section INPUT.riv x|y OFFSET [NAME=VALUE ...]")
     std.sys.Stdio.println("  stl INPUT.riv OUTPUT.stl [NAME=VALUE ...]")
+    std.sys.Stdio.println("  draw INPUT.riv SHEET.svg [NAME=VALUE ...]")
     std.sys.Stdio.println("  cut INPUT.riv OUTPUT.svg [NAME=VALUE ...]")
     std.sys.Stdio.println("  dxf INPUT.riv OUTPUT.dxf [NAME=VALUE ...]")
     std.sys.Stdio.println("  stock WIDTH DEPTH HEIGHT [OUTPUT.stl]")

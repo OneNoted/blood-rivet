@@ -29,6 +29,7 @@ fn sheet_cut(model: Model, job: Request) -> Output {
         return Output { problem: "layout contains ${plan.sheets.len()} sheet(s)" }
     }
     let batch = plan.sheets[job.sheet - 1]
+    if job.command == "map" { return picking_map(model, job, batch, plan.sheets.len()) }
     let dxf_mode = job.output.ends_with(".dxf")
     let text = board_header(job.run.board, job.sheet, dxf_mode)
     let shapes: Vec<Profile> = []

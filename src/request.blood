@@ -4,6 +4,7 @@ struct Request {
     command: str = "",
     run: Run = Run {},
     sheet: u64 = 0,
+    page: u64 = 0,
     input: str = "",
     output: str = "",
     part: str = "",
@@ -23,9 +24,12 @@ fn request(args: Vec<str>) -> Request {
     let job = Request { command: args[0].clone(), input: args[1].clone() }
     let start: u64 = 2
     let sets_given = false
-    let nesting = job.command == "nest" || job.command == "sheet"
+    let nesting = job.command == "nest" || job.command == "sheet" || job.command == "map"
     if nesting {
-        if job.command == "sheet" {
+        if job.command == "sheet" || job.command == "map" {
+            if job.command == "map" && (args.len() < 3 || !args[2].ends_with(".svg")) {
+                return Request { problem: "expected map OUTPUT.svg" }
+            }
             if args.len() < 4 || !(args[2].ends_with(".dxf") || args[2].ends_with(".svg")) {
                 return Request { problem: "expected OUTPUT.svg or OUTPUT.dxf followed by a sheet number" }
             }
@@ -78,7 +82,12 @@ fn request(args: Vec<str>) -> Request {
     }
     for i: u64 in start..args.len() {
         let arg = args[i]
-        if arg == "--grain" {
+        if arg.starts_with("--page=") {
+            if job.command != "map" || job.page > 0 { return Request { problem: "duplicate or misplaced --page" } }
+            let pair = arg.split_once("=") ?? break
+            job.page = interval_count(pair.after).to_u64()
+            if job.page == 0 { return Request { problem: "expected a positive page number" } }
+        } else if arg == "--grain" {
             if !nesting || job.run.board.grain { return Request { problem: "duplicate or misplaced --grain" } }
             job.run.board.grain = true
         } else if arg.starts_with("--sets=") {

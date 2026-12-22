@@ -1,0 +1,131 @@
+namespace rivet
+
+const ROWS: u64 = 12
+
+fn path_length(p: Profile) -> f64 {
+    let length: f64 = 0.0
+    for ring: u64 in 1..p.bounds.len() {
+        let prev = p.points[p.bounds[ring] - 1]
+        for i: u64 in p.bounds[ring - 1]..p.bounds[ring] {
+            length += magnitude(difference(prev, p.points[i]))
+            prev = p.points[i]
+        }
+    }
+    length
+}
+
+fn map_panel(b: Board) -> Sheet {
+    let scale = if b.width * 135 > b.height * 179 {
+        Scale { n: 179000, d: b.width }
+    } else {
+        Scale { n: 135000, d: b.height }
+    }
+    let w = scaled(scale, b.width)
+    let h = scaled(scale, b.height)
+    let left = 105000 - w / 2
+    let top = 105000 - h / 2
+    Sheet {
+        box: Bounds { low: Point {}, high: xy(b.width, b.height) }, scale: scale,
+        left: left, top: top, right: left + w, bottom: top + h, plane: 0, lower: 0, upper: 0
+    }
+}
+
+fn map_stock(s: Sheet, b: Board) -> str {
+    let width = mm(s.right - s.left)
+    let height = mm(s.bottom - s.top)
+    let out = "<rect x=\"${mm(s.left)}\" y=\"${mm(s.top)}\" width=\"$width\" height=\"$height\" fill=\"#f0f3f5\" stroke=\"#183242\" stroke-width=\".25\"/>\n"
+    if b.margin > 0 {
+        let inset = scaled(s.scale, b.margin)
+        let x = mm(s.left + inset)
+        let y = mm(s.top + inset)
+        let w = mm(scaled(s.scale, b.width - 2 * b.margin))
+        let h = mm(scaled(s.scale, b.height - 2 * b.margin))
+        out.push("<rect x=\"$x\" y=\"$y\" width=\"$w\" height=\"$h\" fill=\"white\" stroke=\"#ad441e\" stroke-width=\".2\" stroke-dasharray=\"1 .6\"/>\n")
+    }
+    out
+}
+
+fn map_part(s: Sheet, shape: Profile, cut: Cut, number: u64, active: bool) -> str {
+    let color = if active { body_color(number - 1) } else { "#dfe6ea" }
+    let out = "<path fill=\"$color\" stroke=\"#183242\" stroke-width=\".22\" fill-rule=\"evenodd\" d=\""
+    for ring: u64 in 1..shape.bounds.len() {
+        let first = shape.bounds[ring - 1]
+        for j: u64 in first..shape.bounds[ring] {
+            let p = shape.points[j]
+            out.push(if j == first { "M" } else { "L" })
+            out.push("${mm(paper_x(s, p.x))} ${mm(paper_y(s, p.y))}")
+        }
+        out.push("Z")
+    }
+    out.push("\"/>\n")
+    let size = oriented(cut.box, cut.slot.rotated)
+    if active && scaled(s.scale, size.w) >= 9000 && scaled(s.scale, size.h) >= 9000 {
+        let x = paper_x(s, cut.slot.x + size.w / 2)
+        let y = paper_y(s, cut.slot.y + size.h / 2)
+        out.push("<circle cx=\"${mm(x)}\" cy=\"${mm(y)}\" r=\"3.8\" fill=\"#183242\"/>\n")
+        out.push(annotation(x, y + 1000, "middle", "badge", "$number"))
+    }
+    out
+}
+
+fn map_row(i: u64, c: Cut, part: Part) -> str {
+    let y = 38000 + (i % ROWS).to_i64() * 12000
+    let text = "<rect x=\"207\" y=\"${mm(y - 3400)}\" width=\"8\" height=\"8\" fill=\"${body_color(i)}\"/>\n"
+    text.push(annotation(211000, y + 1600, "middle", "mono", "${i + 1}"))
+    let style = if part.name.len > 29 { "long" } else { "mono" }
+    text.push(annotation(218000, y, "start", style, "${part.name} #${c.serial}"))
+    let turn = if c.slot.rotated { "90°" } else { "0°" }
+    text.push(annotation(218000, y + 4600, "start", "small", "X ${mm(c.slot.x)}     Y ${mm(c.slot.y)}"))
+    text.push(annotation(285000, y + 4600, "end", "small", turn))
+    text
+}
+
+fn picking_map(model: Model, job: Request, batch: Batch, sheets: u64) -> Output {
+    let page = if job.page == 0 { 1u64 } else { job.page }
+    let pages = (batch.cuts.len() + ROWS - 1) / ROWS
+    if page > pages { return Output { problem: "sheet has $pages index page(s)" } }
+    let b = job.run.board
+    let panel = map_panel(b)
+    let stock = model.parts[batch.cuts[0].part]
+    let material = if stock.material.name == "" { "Unspecified" } else { stock.material.name.clone() }
+    let text = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"297mm\" height=\"210mm\" viewBox=\"0 0 297 210\">\n"
+    text.push("<title>Picking map ${job.sheet}</title><style>text{font-family:DejaVu Sans,sans-serif;fill:#183242;font-size:3px}")
+    text.push(".title{font-weight:bold;font-size:5.2px}.label{font-weight:bold;fill:#155e6b;letter-spacing:.35px;font-size:2.7px}")
+    text.push(".mono,.badge,.small,.long{font-family:DejaVu Sans Mono,monospace}.small{font-size:2.55px}.long{font-size:1.55px}.badge{fill:white}</style>\n")
+    text.push("<rect width=\"297\" height=\"210\" fill=\"white\"/><path stroke=\"#183242\" stroke-width=\".35\" fill=\"none\" d=\"M8 8H289V202H8ZM8 23H289M203 8V202M8 185H289\"/>\n")
+    text.push(annotation(13000, 17500, "start", "title", "Sheet ${job.sheet} / $sheets"))
+    let name = if model.design == "" { "Stock layout" } else { model.design.clone() }
+    text.push(annotation(76000, 15000, "start", "mono", name))
+    text.push(annotation(76000, 19500, "start", "small", "Material   $material"))
+    text.push(annotation(208000, 17000, "start", "label", "PICKING MAP"))
+    text.push(annotation(285000, 17000, "end", "mono", "$page / $pages"))
+    text.push(annotation(13000, 30500, "start", "label", "STOCK     ${mm(b.width)} × ${mm(b.height)} × ${mm(stock.height)} mm"))
+    text.push(annotation(198000, 30500, "end", "mono", "${utilization(batch, b)}% net"))
+    text.push(annotation(207000, 30500, "start", "label", "PART / COPY     LOWER LEFT (mm)"))
+    text.push(map_stock(panel, b))
+    let perimeter: f64 = 0.0
+    let loops: u64 = 0
+    for i: u64 in 0..batch.cuts.len() {
+        let c = batch.cuts[i]
+        let part = model.parts[c.part]
+        let p = sheet_profile(part.shape, c.slot)
+        perimeter += path_length(p)
+        loops += p.bounds.len() - 1
+        let active = i / ROWS + 1 == page
+        if active { text.push(map_row(i, c, part)) }
+        text.push(map_part(panel, p, c, i + 1, active))
+    }
+    let lock = if b.grain { "Grain locked" } else { "Quarter turns allowed" }
+    text.push(annotation(13000, 180000, "start", "small", "Margin ${mm(b.margin)} mm     Gap ${mm(b.gap)} mm     $lock"))
+    text.push(annotation(198000, 180000, "end", "label", "REFERENCE ONLY"))
+    text.push(annotation(13000, 192000, "start", "label", "YIELD"))
+    text.push(annotation(13000, 198000, "start", "mono", "${batch.cuts.len()} pieces"))
+    text.push(annotation(70000, 192000, "start", "label", "NET AREA"))
+    text.push(annotation(70000, 198000, "start", "mono", "${mm((batch.twice_area + 1000) / 2000)} mm²"))
+    text.push(annotation(137000, 192000, "start", "label", "CLOSED PATHS"))
+    text.push(annotation(137000, 198000, "start", "mono", "$loops"))
+    text.push(annotation(208000, 192000, "start", "label", "CONTOUR LENGTH"))
+    text.push(annotation(208000, 198000, "start", "mono", "${mm(rounded(perimeter))} mm"))
+    text.push("</svg>\n")
+    Output { text: text }
+}

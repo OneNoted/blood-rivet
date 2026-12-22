@@ -33,6 +33,7 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { std
     std.sys.Stdio.println("  orient INPUT.stl OUTPUT.stl")
     std.sys.Stdio.println("  check INPUT.riv [NAME=VALUE ...]")
     std.sys.Stdio.println("  mass INPUT.riv [--part=NAME] [NAME=VALUE ...]")
+    std.sys.Stdio.println("  map INPUT.riv OUT.svg NUMBER WIDTH HEIGHT GAP MARGIN [--page=N] [--grain] [--sets=N] [NAME=VALUE ...]")
     std.sys.Stdio.println("  sheet INPUT.riv OUT.svg|OUT.dxf NUMBER WIDTH HEIGHT GAP MARGIN [--grain] [--sets=N] [NAME=VALUE ...]")
     std.sys.Stdio.println("  nest INPUT.riv WIDTH HEIGHT GAP MARGIN [--grain] [--sets=N] [NAME=VALUE ...]")
     std.sys.Stdio.println("  bom INPUT.riv [NAME=VALUE ...]")

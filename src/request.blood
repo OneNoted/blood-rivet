@@ -5,6 +5,7 @@ struct Request {
     input: str = "",
     output: str = "",
     part: str = "",
+    instance: str = "",
     axis: str = "",
     offset: str = "",
     overrides: Vec<str> = [],
@@ -28,17 +29,23 @@ fn request(args: Vec<str>) -> Request {
         }
         job.output = args[2].clone()
         start = 3
-    } else if job.command != "check" && job.command != "bom" {
+    } else if !report_command(job.command) {
         return Request { problem: "unknown command ${job.command}" }
     }
     for i: u64 in start..args.len() {
         let arg = args[i]
         if arg.starts_with("--part=") {
             let pair = arg.split_once("=") ?? break
-            if !identifier(pair.after) || job.part != "" || job.command == "check" || job.command == "bom" {
+            if !identifier(pair.after) || job.part != "" || job.instance != "" || report_command(job.command) {
                 return Request { problem: "invalid or misplaced --part option" }
             }
             job.part = pair.after.clone()
+        } else if arg.starts_with("--instance=") {
+            let pair = arg.split_once("=") ?? break
+            if !identifier(pair.after) || job.part != "" || job.instance != "" || !mesh_writer(job.command) {
+                return Request { problem: "invalid or misplaced --instance option" }
+            }
+            job.instance = pair.after.clone()
         } else {
             job.overrides.push(arg.clone())
         }

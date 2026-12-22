@@ -1,0 +1,31 @@
+namespace rivet
+
+test "OBJ positions use global one-based indices across objects" {
+    let model = parse_model("${peg_source()}place left peg 0 0 0\nplace right peg 15 0 0 180", [])
+    let obj = produce(request(["obj", "in", "out"]), model)
+    assert obj.problem == ""
+    let chunks = obj.text.split("o ")
+    assert chunks.len() == 3 && chunks[1].starts_with("left\n") && chunks[2].starts_with("right\n")
+    assert chunks[1].contains("f 3 2 1") && chunks[2].contains("f 9 8 7")
+    assert chunks[2].contains("v 12.000 0.000 2.000")
+    let csv = placement_list(model)
+    assert csv.contains("right,peg,15.000,0.000,0.000,180.000,7")
+}
+
+test "world-space selections keep their pose with fresh indexing" {
+    let model = parse_model("${peg_source()}place left peg 0 0 0\nplace right peg 15 0 0 180", [])
+    let obj = produce(request(["obj", "in", "out", "--instance=right"]), model)
+    assert obj.text.starts_with("o right") && obj.text.contains("f 3 2 1")
+    let stl_out = produce(request(["stl", "in", "out", "--instance=right"]), model)
+    assert stl_out.text.contains("vertex 12.000 0.000 2.000")
+    let local = produce(request(["obj", "in", "out", "--part=peg"]), model)
+    assert local.text.starts_with("o peg") && local.text.contains("v 3.000 0.000 2.000")
+}
+
+test "only unambiguous mesh selectors are accepted" {
+    assert request(["obj", "in", "out", "--instance=a", "--part=b"]).problem != ""
+    assert request(["obj", "in", "out", "--part=b", "--instance=a"]).problem != ""
+    assert request(["draw", "in", "out", "--instance=a"]).problem != ""
+    assert request(["placements", "in", "--part=a"]).problem != ""
+    assert produce(request(["stl", "in", "out", "--instance=missing"]), pair_model()).problem.contains("unknown instance")
+}

@@ -1,0 +1,30 @@
+namespace rivet
+
+fn object_group(mesh: Mesh, name: str, offset: u64) -> str {
+    let text = "o $name\n"
+    for p in mesh.vertices { text.push("v ${coordinates(p)}\n") }
+    text.push("s off\n")
+    for f in mesh.faces {
+        text.push("f ${offset + f.a + 1} ${offset + f.b + 1} ${offset + f.c + 1}\n")
+    }
+    text
+}
+
+fn obj_assembly(model: Model) -> Output {
+    let offset: u64 = 0
+    let out: str = ""
+    for item in model.instances {
+        out.push(object_group(item.mesh, item.name, offset))
+        offset += item.mesh.vertices.len()
+    }
+    Output { text: out }
+}
+
+fn placement_list(model: Model) -> str {
+    let out = "instance,part,x_mm,y_mm,z_mm,angle_deg,source_line"
+    for item in model.instances {
+        let p = item.pose.origin
+        out.push("\n${item.name},${model.parts[item.part].name},${mm(p.x)},${mm(p.y)},${mm(p.z)},${fixed(item.pose.angle, 3)},${item.line}")
+    }
+    out
+}

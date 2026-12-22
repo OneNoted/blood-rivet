@@ -1,11 +1,16 @@
 namespace rivet
 
+fn report_command(cmd: str) -> bool { cmd == "bom" || cmd == "check" || cmd == "placements" }
+
+fn mesh_writer(cmd: str) -> bool { cmd == "obj" || cmd == "stl" }
+
 fn part_writer(cmd: str) -> bool {
-    cmd == "draw" || cmd == "stl" || cmd == "cut" || cmd == "dxf"
+    cmd == "draw" || mesh_writer(cmd) || cmd == "cut" || cmd == "dxf"
 }
 
 fn part_output(cmd: str, part: Part, params: Parameters) -> Output {
     if cmd == "stl" { return stl(part.mesh) }
+    if cmd == "obj" { return Output { text: object_group(part.mesh, part.name, 0) } }
     if cmd == "cut" { return cut_svg(part) }
     if cmd == "dxf" { return dxf(part) }
     if cmd == "draw" { return drawing(part, params) }
@@ -16,7 +21,16 @@ fn produce(job: Request, model: Model) -> Output {
     if model.problem != "" { return Output { problem: model.problem.clone() } }
     if job.command == "check" { return Output { text: report(model) } }
     if job.command == "bom" { return Output { text: bom(model) } }
-    if job.command == "stl" && job.part == "" && model.instances.len() > 0 {
+    if job.command == "placements" { return Output { text: placement_list(model) } }
+    if job.instance != "" {
+        let i = instance_index(model, job.instance)
+        if i >= model.instances.len() { return Output { problem: "unknown instance ${job.instance}" } }
+        let item = model.instances[i]
+        if job.command == "obj" { return Output { text: object_group(item.mesh, item.name, 0) } }
+        return stl(item.mesh)
+    }
+    if mesh_writer(job.command) && job.part == "" && model.instances.len() > 0 {
+        if job.command == "obj" { return obj_assembly(model) }
         return stl(assembled(model))
     }
     if job.part == "" && model.parts.len() != 1 {

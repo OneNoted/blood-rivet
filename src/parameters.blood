@@ -1,0 +1,43 @@
+namespace rivet
+
+struct Binding {
+    name: str,
+    value: i64,
+    line: u64 = 0
+}
+
+struct Parameters {
+    values: Map<str,i64> = Map.new(),
+    inputs: Vec<Binding> = [],
+    overrides: Vec<Binding> = []
+}
+
+fn set_override(mut params: Parameters, token: str) -> str {
+    let pair = token.split_once("=") ?? return "expected NAME=VALUE, got $token"
+    let dim = length(pair.after)
+    if !identifier(pair.before) || !dim.valid { return "invalid parameter override $token" }
+    for entry in params.overrides {
+        if entry.name == pair.before { return "duplicate override ${entry.name}" }
+    }
+    params.overrides.push(Binding { name: pair.before.clone(), value: dim.um })
+    ""
+}
+
+fn define(mut params: Parameters, args: Vec<str>, line: u64) -> str {
+    if args.len() != 3 || !identifier(args[1]) { return "expected ${args[0]} NAME EXPRESSION" }
+    let name = args[1]
+    if params.values.contains_key(name) { return "duplicate dimension $name" }
+    let d = dimension(args[2], params.values)
+    if d.problem != "" { return d.problem.clone() }
+    let value = d.value
+    if args[0] == "param" {
+        for i: u64 in 0..params.overrides.len() {
+            if params.overrides[i].name != name { continue }
+            value = params.overrides[i].value
+            params.overrides[i].line = line
+        }
+        params.inputs.push(Binding { name: name.clone(), line: line, value: value })
+    }
+    params.values.insert(name.clone(), value)
+    ""
+}

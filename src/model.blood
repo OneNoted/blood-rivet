@@ -1,0 +1,90 @@
+namespace rivet
+
+struct Part {
+    name: str,
+    line: u64,
+    shape: Profile,
+    height: i64,
+    mesh: Mesh
+}
+
+struct Model {
+    params: Parameters = Parameters {},
+    parts: Vec<Part> = [],
+    problem: str = ""
+}
+
+struct Sketch {
+    name: str = "",
+    line: u64 = 0,
+    points: Vec<Point> = []
+}
+
+fn draw(mut sketch: Sketch, vars: Map<str,i64>, args: Vec<str>) -> str {
+    if args.len() != 3 { return "expected point X Y" }
+    let x = dimension(args[1], vars)
+    if x.problem != "" { return x.problem.clone() }
+    let y = dimension(args[2], vars)
+    if y.problem != "" { return y.problem.clone() }
+    if sketch.points.len() >= 256 { return "profile exceeds 256 points" }
+    sketch.points.push(xy(x.value, y.value))
+    ""
+}
+
+fn finish_part(mut model: Model, sketch: Sketch, args: Vec<str>) -> str {
+    if args.len() != 2 { return "expected extrude HEIGHT" }
+    let height = dimension(args[1], model.params.values)
+    if height.problem != "" { return height.problem.clone() }
+    let shape = profile(sketch.points)
+    let mesh = extrude(shape, height.value)
+    if mesh.problem != "" { return "${sketch.name}: ${mesh.problem}" }
+    model.parts.push(Part {
+        name: sketch.name.clone(), line: sketch.line,
+        shape: shape, height: height.value, mesh: mesh
+    })
+    ""
+}
+
+fn statement(mut model: Model, mut sketch: Sketch, args: Vec<str>, line: u64) -> str {
+    let op = args[0]
+    if sketch.name != "" {
+        if op == "point" { return draw(mut sketch, model.params.values, args) }
+        if op == "extrude" {
+            let problem = finish_part(mut model, sketch, args)
+            sketch = Sketch {}
+            return problem
+        }
+        return "expected point or extrude inside ${sketch.name}"
+    }
+    if model.parts.len() > 0 { return "unexpected statement after completed part" }
+    if op == "param" || op == "let" { return define(mut model.params, args, line) }
+    if op == "part" {
+        if args.len() != 2 || !identifier(args[1]) { return "expected part NAME" }
+        sketch = Sketch { name: args[1].clone(), line: line }
+        return ""
+    }
+    "unknown statement $op"
+}
+
+fn parse_model(source: str, overrides: Vec<str>) -> Model {
+    let model = Model {}
+    for arg in overrides {
+        model.problem = set_override(mut model.params, arg)
+        if model.problem != "" { return model }
+    }
+    let sketch = Sketch {}
+    let line: u64 = 0
+    for raw in source.split("\n") {
+        line += 1
+        let args = raw.split_whitespace()
+        if args.len() == 0 { continue }
+        let issue = statement(mut model, mut sketch, args, line)
+        if issue != "" { model.problem = "line $line: $issue"; return model }
+    }
+    if sketch.name != "" { model.problem = "line ${sketch.line}: unfinished part ${sketch.name}"; return model }
+    if model.parts.len() == 0 { model.problem = "missing part"; return model }
+    for item in model.params.overrides {
+        if item.line == 0 { model.problem = "unknown parameter ${item.name}"; return model }
+    }
+    model
+}

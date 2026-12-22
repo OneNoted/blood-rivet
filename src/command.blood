@@ -1,0 +1,21 @@
+namespace rivet
+
+fn model_command(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
+    let input = args[1]
+    let check = args[0] == "check"
+    let start: u64 = if check { 2 } else { 3 }
+    let overrides: Vec<str> = []
+    for i: u64 in start..args.len() { overrides.push(args[i].clone()) }
+    let source = std.sys.Fs.read_text(input)?
+    let model = parse_model(source, overrides)
+    if model.problem != "" {
+        std.sys.Stdio.eprintln("$input: ${model.problem}")
+        return 2u8
+    }
+    if !check {
+        let code = save(args[2], stl(model.parts[0].mesh))?
+        if code != 0u8 { return code }
+    }
+    std.sys.Stdio.println(report(model))
+    0u8
+}

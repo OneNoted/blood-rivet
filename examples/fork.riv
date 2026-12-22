@@ -1,0 +1,26 @@
+param length 84
+param width 36
+param stock 6
+param gap 14
+param reach 28
+param chamfer 3
+let half width/2
+let slot gap/2
+let root length-reach
+
+part fork
+point 0 -half+chamfer
+point chamfer -half
+point length-chamfer -half
+point length -half+chamfer
+point length -slot-chamfer
+point length-chamfer -slot
+point root -slot
+point root slot
+point length-chamfer slot
+point length slot+chamfer
+point length half-chamfer
+point length-chamfer half
+point chamfer half
+point 0 half-chamfer
+extrude stock

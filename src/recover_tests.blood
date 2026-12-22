@@ -1,0 +1,57 @@
+namespace rivet
+
+test "recover a perforated plate with a flipped cap and adjustable stock" {
+    let source = "part rotor\ncircle 3 2 10 16\nbore 3 2 2 12\nbolts 3 2 7 6 1 8\nextrude 2\nplace gear rotor 5 1 -3 25"
+    let original = parse_model(source, [])
+    let mesh = assembled(original)
+    let expected = test_volume6(mesh)
+    invert(mut mesh, 0)
+    invert(mut mesh, 19)
+    let out = recover(mesh)
+    assert out.problem == "" && out.text.starts_with("design Recovered")
+    let m = parse_model(out.text, [])
+    assert m.problem == "" && m.parts[0].topology.handles == 7
+    assert m.instances[0].pose.origin.z == -3000
+    assert test_volume6(assembled(m)) == expected
+    let thicker = parse_model(out.text, ["stock1=4"])
+    assert test_volume6(assembled(thicker)) == 2 * expected
+}
+
+test "recover multiple solids without sharing stock dimensions" {
+    let m = parse_model("${peg_source()}place A peg 0 0 -3 45\nplace B peg 100 0 4 90", [])
+    let out = recover(assembled(m))
+    assert out.problem == ""
+    let rebuilt = parse_model(out.text, ["stock2=6"])
+    assert rebuilt.problem == "" && rebuilt.parts.len() == 2 && rebuilt.instances.len() == 2
+    assert rebuilt.parts[0].height == 2000 && rebuilt.parts[1].height == 6000
+    let box = assembly_bounds(rebuilt)
+    assert box.low.z == -3000 && box.high.z == 10000
+}
+
+test "interior vertices on planar caps are not mistaken for contour turns" {
+    let m = billet(Point { x: 10000, y: 12000, z: 3000 })
+    m.vertices.push(Point { x: 5000, y: 6000, z: 3000 })
+    m.faces[2] = Face { a: 4, b: 5, c: 8 }
+    m.faces[3] = Face { a: 5, b: 6, c: 8 }
+    m.faces.push(Face { a: 6, b: 7, c: 8 })
+    m.faces.push(Face { a: 7, b: 4, c: 8 })
+    let out = recover(m)
+    assert out.problem == "" && out.text.split("point ").len() == 5
+    assert parse_model(out.text, []).parts[0].shape.twice_area == 240000000
+}
+
+test "do not flatten sloped walls, stepped or open shells" {
+    let m = billet(Point { x: 1000, y: 2000, z: 3000 })
+    m.vertices[4].x = 100
+    assert recover(m).problem.contains("vertical")
+    m.vertices[4].z = 2000
+    assert recover(m).problem.contains("levels")
+    assert recover(Mesh { vertices: m.vertices.clone(), faces: [m.faces[0]] }).problem.contains("open edge")
+}
+
+test "merge only collinear forward turns" {
+    let reduced = simplify_loop([xy(1, 0), xy(2, 0), xy(2, 2), xy(0, 2), xy(0, 0)])
+    assert reduced.len() == 4 && area_sum(reduced) == 8
+    let folded = simplify_loop([xy(0, 0), xy(2, 0), xy(1, 0), xy(2, 2), xy(0, 2)])
+    assert check_loop(folded) != ""
+}

@@ -1,0 +1,111 @@
+namespace rivet
+
+fn divide_shells(mesh: Mesh, top: Topology) -> Vec<Mesh> {
+    let parts: Vec<Mesh> = []
+    let local: Vec<u64> = []
+    for i: u64 in 0..top.shells { parts.push(Mesh {}) }
+    for i: u64 in 0..mesh.vertices.len() {
+        let id = top.component[i]
+        local.push(parts[id].vertices.len())
+        parts[id].vertices.push(mesh.vertices[i])
+    }
+    for face in mesh.faces {
+        let id = top.component[face.a]
+        let f = Face { a: local[face.a], b: local[face.b], c: local[face.c] }
+        parts[id].faces.push(f)
+    }
+    parts
+}
+
+fn simplify_loop(points: Vec<Point>) -> Vec<Point> {
+    let result: Vec<Point> = []
+    let n = points.len()
+    for i: u64 in 0..n {
+        let p = points[i]
+        if on_edge(points[(i + n - 1) % n], points[(i + 1) % n], p) { continue }
+        result.push(xy(p.x, p.y))
+    }
+    result
+}
+
+struct Outline {
+    exterior: Vec<Point> = [],
+    holes: Vec<Loop> = [],
+    bottom: i64 = 0,
+    top: i64 = 0,
+    problem: str = ""
+}
+
+fn trace_outlines(mesh: Mesh, next: Vec<u64>, base_area: i64, box: Bounds) -> Outline {
+    let n = mesh.vertices.len()
+    let seen: Vec<bool> = []
+    for i: u64 in 0..n { seen.push(false) }
+    let out = Outline { bottom: box.low.z, top: box.high.z }
+    for i: u64 in 0..n {
+        if next[i] >= n || seen[i] { continue }
+        let chain: Vec<Point> = []
+        let j = i
+        while j < n && !seen[j] {
+            chain.push(mesh.vertices[j])
+            seen[j] = true
+            j = next[j]
+        }
+        if j != i { return Outline { problem: "side walls do not close" } }
+        let path = simplify_loop(chain)
+        if path.len() < 3 { return Outline { problem: "degenerate boundary" } }
+        if area_sum(path) > 0 {
+            if out.exterior.len() != 0 { return Outline { problem: "multiple exterior boundaries" } }
+            out.exterior = path
+        } else {
+            out.holes.push(Loop { points: path })
+        }
+    }
+    let shape = cut_profile(out.exterior, out.holes)
+    if shape.problem != "" { return Outline { problem: shape.problem.clone() } }
+    if shape.twice_area != base_area { return Outline { problem: "projected cap area differs from outline" } }
+    out
+}
+
+fn prism_outline(mesh: Mesh) -> Outline requires mesh.vertices.len() > 0 {
+    let box = extent(mesh.vertices)
+    let n = mesh.vertices.len()
+    let base = box.low.z
+    let roof = box.high.z
+    if roof == base || roof - base > LIMIT { return Outline { problem: "invalid stock thickness" } }
+    let next: Vec<u64> = []
+    for p in mesh.vertices {
+        if p.z != base && p.z != roof { return Outline { problem: "expected exactly two Z levels" } }
+        next.push(n)
+    }
+    let top_area: i64 = 0
+    let bottom_area: i64 = 0
+    for face in mesh.faces {
+        let f = face
+        let a = mesh.vertices[f.a]
+        let b = mesh.vertices[f.b]
+        let c = mesh.vertices[f.c]
+        if a.z == b.z && b.z == c.z {
+            let area = turn(a, b, c)
+            if a.z == base && area < 0 { bottom_area -= area }
+            else if a.z == roof && area > 0 { top_area += area }
+            else { return Outline { problem: "folded or reversed cap" } }
+            continue
+        }
+        if a.z != b.z {
+            f = next_corner(f)
+            if mesh.vertices[f.a].z != mesh.vertices[f.b].z { f = next_corner(f) }
+            a = mesh.vertices[f.a]
+            b = mesh.vertices[f.b]
+            c = mesh.vertices[f.c]
+        }
+        if !(a.x == c.x && a.y == c.y) && !(b.x == c.x && b.y == c.y) {
+            return Outline { problem: "expected vertical side walls" }
+        }
+        if a.z == base {
+            if next[f.a] != n { return Outline { problem: "branching lower boundary" } }
+            next[f.a] = f.b
+        }
+    }
+    if top_area != bottom_area { return Outline { problem: "cap areas differ" } }
+    trace_outlines(mesh, next, top_area, box)
+}

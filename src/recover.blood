@@ -1,0 +1,49 @@
+namespace rivet
+
+fn emit_path(mut text: str, points: Vec<Point>) {
+    for p in points { text.push("point ${mm(p.x)} ${mm(p.y)}\n") }
+}
+
+fn recover(input: Mesh) -> Output {
+    let result = orient_mesh(input)
+    let top = audit(result.mesh)
+    if top.problem != "" { return Output { problem: top.problem.clone() } }
+    if top.shells > 128 { return Output { problem: "more than 128 shells" } }
+    let shells = divide_shells(result.mesh, top)
+    let header = "design Recovered\n"
+    let parts: str = ""
+    let placements: str = ""
+    for i: u64 in 0..shells.len() {
+        let number = i + 1
+        let p = prism_outline(shells[i])
+        if p.problem != "" { return Output { problem: "shell $number: ${p.problem}" } }
+        header.push("param stock$number ${mm(p.top - p.bottom)}\n")
+        parts.push("\npart solid$number\n")
+        emit_path(mut parts, p.exterior)
+        for hole in p.holes {
+            parts.push("hole\n")
+            emit_path(mut parts, hole.points)
+        }
+        parts.push("extrude stock$number\n")
+        placements.push("place body$number solid$number 0 0 ${mm(p.bottom)}\n")
+    }
+    let source = "$header$parts\n$placements"
+    let model = parse_model(source, [])
+    if model.problem != "" { return Output { problem: "cannot rebuild recovered model: ${model.problem}" } }
+    if model.instances.len() != top.shells || audit(assembled(model)).handles != top.handles {
+        return Output { problem: "recovered topology differs from input" }
+    }
+    Output { text: source }
+}
+
+fn recover_file(path: str, target: str) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
+    let bytes = std.sys.Fs.read(path)?
+    let data = load_stl(bytes.view_of())
+    let out = recover(data.mesh)
+    let code = save(target, out)?
+    if code == 0u8 {
+        let count = out.text.split("\npart ").len() - 1
+        std.sys.Stdio.println("recovered=$count snapped_vertices=${data.snapped}")
+    }
+    code
+}

@@ -7,6 +7,7 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { std
         args.push(value)
     }
     if args.len() == 36 { std.sys.Stdio.eprintln("too many arguments"); return 2u8 }
+    if args.len() == 3 && args[0] == "recover" { return recover_file(args[1], args[2])? }
     if args.len() == 3 && args[0] == "orient" { return orient_file(args[1], args[2])? }
     if args.len() == 2 && args[0] == "inspect" { return inspect_file(args[1])? }
     if (args.len() >= 2 && report_command(args[0])) || (args.len() >= 3 && file_command(args[0]))
@@ -28,6 +29,7 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { std
     }
     std.sys.Stdio.println("usage: rivet COMMAND ...")
     std.sys.Stdio.println("  inspect INPUT.stl")
+    std.sys.Stdio.println("  recover INPUT.stl OUTPUT.riv")
     std.sys.Stdio.println("  orient INPUT.stl OUTPUT.stl")
     std.sys.Stdio.println("  check INPUT.riv [NAME=VALUE ...]")
     std.sys.Stdio.println("  mass INPUT.riv [--part=NAME] [NAME=VALUE ...]")

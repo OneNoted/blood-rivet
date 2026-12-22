@@ -34,3 +34,6 @@ run = "python3 tools/motion.py"
 
 [tasks.plates]
 run = "python3 tools/plates.py"
+
+[tasks.gears]
+run = "python3 tools/gears.py"

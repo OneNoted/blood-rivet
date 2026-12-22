@@ -30,16 +30,13 @@ fn direction(n: Point) -> str {
 fn coordinates(p: Point) -> str { "${mm(p.x)} ${mm(p.y)} ${mm(p.z)}" }
 
 fn stl(mesh: Mesh) -> Output {
-    if mesh.problem != "" { return Output { problem: mesh.problem.clone() } }
-    if mesh.faces.len() == 0 { return Output { problem: "empty mesh" } }
+    let topology = audit(mesh)
+    if topology.problem != "" { return Output { problem: topology.problem.clone() } }
     let vertices: Vec<str> = []
     for p in mesh.vertices { vertices.push(coordinates(p)) }
-    let n = mesh.vertices.len()
     let out = "solid rivet\n"
     for f in mesh.faces {
-        if f.a >= n || f.b >= n || f.c >= n { return Output { problem: "missing vertex" } }
         let vector = direction(normal(mesh, f))
-        if vector == "" { return Output { problem: "collapsed triangle" } }
         out.push("  facet normal $vector\n    outer loop\n")
         out.push("      vertex ${vertices[f.a]}\n")
         out.push("      vertex ${vertices[f.b]}\n")

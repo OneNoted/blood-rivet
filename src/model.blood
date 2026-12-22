@@ -1,6 +1,7 @@
 namespace rivet
 
 struct Part {
+    topology: Topology,
     name: str,
     line: u64,
     shape: Profile,
@@ -45,8 +46,13 @@ fn finish_part(mut model: Model, sketch: Sketch, args: Vec<str>) -> str {
     if height.problem != "" { return height.problem.clone() }
     let shape = cut_profile(sketch.points, sketch.holes)
     let mesh = extrude(shape, height.value)
-    if mesh.problem != "" { return "${sketch.name}: ${mesh.problem}" }
+    let topology = audit(mesh)
+    if topology.problem != "" { return "${sketch.name}: ${topology.problem}" }
+    if topology.shells != 1 || topology.handles != sketch.holes.len() {
+        return "${sketch.name}: extrusion topology differs from sketch"
+    }
     model.parts.push(Part {
+        topology: topology,
         name: sketch.name.clone(), line: sketch.line,
         shape: shape, height: height.value, mesh: mesh
     })

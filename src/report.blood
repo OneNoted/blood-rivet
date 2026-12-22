@@ -15,6 +15,7 @@ fn report(model: Model) -> str {
         let area = half_units(p.shape.twice_area, 6)
         let volume = half_units(p.shape.twice_area * p.height, 9)
         out.push("part ${p.name} height_mm=${mm(p.height)} vertices=${p.mesh.vertices.len()}")
+        out.push(" edges=${p.topology.edges} shells=${p.topology.shells} holes=${p.topology.handles}")
         out.push(" triangles=${p.mesh.faces.len()} profile_mm2=$area volume_mm3=$volume")
     }
     out

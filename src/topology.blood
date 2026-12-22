@@ -1,0 +1,87 @@
+namespace rivet
+
+struct Topology {
+    edges: u64 = 0,
+    shells: u64 = 0,
+    handles: u64 = 0,
+    problem: str = ""
+}
+
+copy struct Star {
+    first: u64 = 0,
+    degree: u64 = 0,
+    seen: bool = false
+}
+
+struct Fans {
+    stars: Vec<Star> = [],
+    links: Map<u64,u64> = Map.new()
+}
+
+fn link_face(mut graph: Fans, a: u64, b: u64, c: u64) -> bool {
+    let edge = graph.stars.len() * a + b
+    if graph.links.contains_key(edge) { return false }
+    graph.links.insert(edge, c)
+    graph.stars[a].first = b
+    graph.stars[a].degree += 1
+    true
+}
+
+fn trace_shell(mut graph: Fans, root: u64) -> str {
+    let n = graph.stars.len()
+    let queue: Vec<u64> = [root]
+    graph.stars[root].seen = true
+    let at: u64 = 0
+    while at < queue.len() {
+        let v = queue[at]
+        let star = graph.stars[v]
+        if star.degree == 0 { return "unused vertex ${v + 1}" }
+        let adjacent = star.first
+        let traversed: u64 = 0
+        loop {
+            if !graph.stars[adjacent].seen {
+                graph.stars[adjacent].seen = true
+                queue.push(adjacent)
+            }
+            adjacent = graph.links.get(n * v + adjacent) ?? return "open edge at vertex ${v + 1}"
+            traversed += 1
+            if adjacent == star.first { break }
+            if traversed >= star.degree { return "open edge at vertex ${v + 1}" }
+        }
+        if traversed != star.degree { return "disconnected fan at vertex ${v + 1}" }
+        at += 1
+    }
+    ""
+}
+
+fn audit(mesh: Mesh) -> Topology {
+    if mesh.problem != "" { return Topology { problem: mesh.problem.clone() } }
+    if mesh.faces.len() == 0 { return Topology { problem: "empty mesh" } }
+    let n = mesh.vertices.len()
+    let graph = Fans {}
+    for p in mesh.vertices { graph.stars.push(Star {}) }
+    for f in mesh.faces {
+        if f.a >= n || f.b >= n || f.c >= n { return Topology { problem: "missing vertex" } }
+        let v = normal(mesh, f)
+        if v.x == 0 && v.y == 0 && v.z == 0 { return Topology { problem: "collapsed triangle" } }
+        if !link_face(mut graph, f.a, f.b, f.c) || !link_face(mut graph, f.b, f.c, f.a)
+            || !link_face(mut graph, f.c, f.a, f.b) {
+            return Topology { problem: "repeated directed edge near vertex ${f.a + 1}" }
+        }
+    }
+    let shells: u64 = 0
+    for i: u64 in 0..n {
+        if graph.stars[i].seen { continue }
+        let problem = trace_shell(mut graph, i)
+        if problem != "" { return Topology { problem: problem } }
+        shells += 1
+    }
+    let faces = mesh.faces.len()
+    let edges = 3 * faces / 2
+    if faces % 2 != 0 || 2 * shells + edges < n + faces {
+        return Topology { problem: "inconsistent edge count" }
+    }
+    let twice_genus = 2 * shells + edges - n - faces
+    if twice_genus % 2 != 0 { return Topology { problem: "inconsistent Euler characteristic" } }
+    Topology { shells: shells, edges: edges, handles: twice_genus / 2 }
+}

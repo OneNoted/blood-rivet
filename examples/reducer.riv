@@ -27,4 +27,4 @@ place primary driver 0 0 0
 place secondary driven centers 0 0 180-180/large
 motor input 0 0 360
 drive primary input 1 1
-drive secondary input -small large
+couple primary secondary

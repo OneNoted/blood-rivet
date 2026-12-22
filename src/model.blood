@@ -12,6 +12,7 @@ struct Part {
 }
 
 struct Model {
+    couplings: Vec<Coupling> = [],
     motors: Vec<Motor> = [],
     instances: Vec<Instance> = [],
     facets: u64 = 0,
@@ -94,6 +95,7 @@ fn statement(mut model: Model, mut sketch: Sketch, args: Vec<str>, line: u64) ->
         return "unexpected statement $op inside ${sketch.name}"
     }
     if op == "motor" { return define_motor(mut model, args, line) }
+    if op == "couple" { return couple(mut model, args, line) }
     if op == "drive" { return connect_drive(mut model, args) }
     if model.motors.len() > 0 { return "define placements before motors" }
     if op == "mate" { return mate(mut model, args, line) }
@@ -132,6 +134,7 @@ fn parse_model(source: str, overrides: Vec<str>) -> Model {
     for item in model.params.overrides {
         if item.line == 0 { model.problem = "unknown parameter ${item.name}"; return model }
     }
-    if model.motors.len() > 0 { model.problem = solve_pose(mut model) }
+    model.problem = verify_shafts(model)
+    if model.problem == "" && model.motors.len() > 0 { model.problem = solve_pose(mut model) }
     model
 }

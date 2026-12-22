@@ -1,0 +1,99 @@
+namespace rivet
+
+copy struct Coupling { driver: u64, follower: u64, line: u64 }
+
+fn common_factor(a: i64, b: i64) -> i64 {
+    let x = if a < 0 { -a } else { a }
+    let y = b
+    while y > 0 {
+        let next = x % y
+        x = y
+        y = next
+    }
+    x
+}
+
+fn transmitted(source: Drive, driver: u64, follower: u64) -> Drive requires follower > 0 && source.denominator > 0 {
+    let n = -source.numerator * driver.to_i64()
+    let d = source.denominator * follower.to_i64()
+    let divisor = common_factor(n, d)
+    Drive { active: true, motor: source.motor, numerator: n / divisor, denominator: d / divisor }
+}
+
+fn shaft_drive(model: Model, index: u64) -> u64 {
+    let i = index
+    loop {
+        let item = model.instances[i]
+        if item.drive.active { return i }
+        if !item.joint.linked { return model.instances.len() }
+        i = item.joint.parent
+    }
+}
+
+fn fixed_center(model: Model, index: u64) -> bool {
+    let i = index
+    let center = model.parts[model.instances[i].part].gear.center
+    loop {
+        let item = model.instances[i]
+        let j = item.joint
+        if !j.linked { return center.x == 0 && center.y == 0 }
+        let pivot = model.parts[item.part].datums[j.local].pose.origin
+        if center.x != pivot.x || center.y != pivot.y { return false }
+        if item.drive.active { return shaft_drive(model, j.parent) == model.instances.len() }
+        let parent = model.instances[j.parent]
+        center = model.parts[parent.part].datums[j.remote].pose.origin
+        i = j.parent
+    }
+}
+
+fn couple(mut model: Model, args: Vec<str>, line: u64) -> str {
+    if args.len() != 3 { return "expected couple DRIVER FOLLOWER" }
+    let i = instance_index(model, args[1])
+    let j = instance_index(model, args[2])
+    if i == model.instances.len() { return "unknown instance ${args[1]}" }
+    if j == model.instances.len() { return "unknown instance ${args[2]}" }
+    if i == j { return "cannot couple a gear to itself" }
+    let a = model.parts[model.instances[i].part].gear
+    let b = model.parts[model.instances[j].part].gear
+    if a.teeth == 0 || b.teeth == 0 || a.size != b.size { return "couple requires two gears of equal module" }
+    let drive = shaft_drive(model, i)
+    if drive == model.instances.len() { return "power ${args[1]} or its shaft before coupling" }
+    if shaft_drive(model, j) != model.instances.len() { return "follower ${args[2]} already has a drive" }
+    let result = transmitted(model.instances[drive].drive, a.teeth, b.teeth)
+    if result.numerator < -1000 || result.numerator > 1000 || result.denominator > 1000 {
+        return "reduced transmission ratio exceeds the 1000 term limit"
+    }
+    model.instances[j].drive = result
+    model.couplings.push(Coupling { driver: i, follower: j, line: line })
+    ""
+}
+
+fn verify_shafts(model: Model) -> str {
+    for pair in model.couplings {
+        if !fixed_center(model, pair.driver) || !fixed_center(model, pair.follower) {
+            return "line ${pair.line}: coupled gears require fixed centers and one motor per shaft"
+        }
+    }
+    ""
+}
+
+fn train(model: Model) -> Output {
+    if model.couplings.len() == 0 { return Output { problem: "declare coupled gears before running train" } }
+    let out = Output {}
+    for pair in model.couplings {
+        let driver = model.instances[pair.driver]
+        let follower = model.instances[pair.follower]
+        let d = follower.drive
+        let result = evaluate_pair(model, driver.name, follower.name)
+        if out.text != "" { out.text.push("\n\n") }
+        out.text.push("motor=${model.motors[d.motor].name} output_ratio=${d.numerator}/${d.denominator}\n")
+        if result.problem == "" {
+            out.text.push(result.text)
+            if result.status != 0u8 { out.status = result.status }
+        } else {
+            out.text.push("driver=${driver.name} follower=${follower.name}\nissue=${result.problem}")
+            out.status = 4u8
+        }
+    }
+    out
+}

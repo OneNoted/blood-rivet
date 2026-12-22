@@ -4,7 +4,7 @@ fn sampling(cmd: str) -> bool { cmd == "track" || cmd == "sweep" }
 
 fn report_command(cmd: str) -> bool {
     sampling(cmd) || cmd == "gap" || cmd == "slice" || cmd == "datums" || cmd == "clash"
-        || cmd == "bom" || cmd == "check" || cmd == "placements" || cmd == "mesh" || cmd == "gears"
+        || cmd == "bom" || cmd == "check" || cmd == "placements" || cmd == "mesh" || cmd == "gears" || cmd == "train"
 }
 
 fn file_command(cmd: str) -> bool { cmd == "view" || cmd == "plate" || cmd == "scene" || part_writer(cmd) }
@@ -29,6 +29,7 @@ fn part_output(cmd: str, part: Part, params: Parameters) -> Output {
 fn produce(job: Request, model: Model) -> Output {
     if model.problem != "" { return Output { problem: model.problem.clone() } }
     if job.command == "scene" { return scene(model, job) }
+    if job.command == "train" { return train(model) }
     if job.command == "gears" { return gear_schedule(model) }
     if job.command == "mesh" { return evaluate_pair(model, job.target, job.instance) }
     if job.command == "gap" { return gap(model, job.target, job.instance) }

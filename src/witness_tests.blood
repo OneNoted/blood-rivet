@@ -39,3 +39,40 @@ test "compare projected squared distances beyond single-word precision" {
     assert !product_less(t, t, t - 1, t + 1)
     assert !product_less(4 * t, 2 * t, t, 8 * t)
 }
+
+fn check_projection(points: Vec<Point>, boundary: Profile, threshold: i64) {
+    let want = Gauge { plan2: (8 * LIMIT * LIMIT + 1).to_f64() }
+    let got = want
+    for ring: u64 in 1..boundary.bounds.len() {
+        let end = boundary.bounds[ring]
+        let prev = boundary.points[end - 1]
+        for j: u64 in boundary.bounds[ring - 1]..end {
+            let b = boundary.points[j]
+            for p in points { consider_edge(mut want, p, prev, b, false, threshold) }
+            prev = b
+        }
+    }
+    project_boundary(mut got, points, boundary, false, threshold)
+    assert got.failed == want.failed && got.plan2 == want.plan2
+    let x = got.a.x - got.b.x
+    let y = got.a.y - got.b.y
+    assert (x * x + y * y - got.plan2).abs() < 0.01
+}
+
+test "fast edge search matches exhaustive projection on bores and remote outlines" {
+    let shape = cut_profile(saw(36), [regular(Point {}, 30000, 20, 0)])
+    for i: i64 in 0..12 {
+        let center = polar(Point {}, 120000, PI * i.to_f64() / 6.0)
+        let points = regular(center, 29000, 19, 17000).points
+        check_projection(points, shape, 25000000)
+        check_projection(shape.points, profile(points), 500000)
+    }
+    check_projection(regular(Point {}, 29999, 24, 0).points, shape, 1)
+}
+
+test "search limits include vertices at both workspace extremes" {
+    let a = square(-LIMIT, -LIMIT, 2000)
+    let b = square(LIMIT - 2000, LIMIT - 2000, 2000)
+    check_projection(a, profile(b), 1)
+    check_projection(b, profile(a), 1)
+}

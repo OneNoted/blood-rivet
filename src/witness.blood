@@ -91,21 +91,65 @@ fn consider_edge(mut g: Gauge, p: Point, a: Point, b: Point, reverse: bool, need
     g.b = if reverse { planar_point(p) } else { foot }
 }
 
+fn nearest_seed(points: Vec<Point>, boundary: Profile) -> Point {
+    let box = extent(boundary.points)
+    let center = xy((box.low.x + box.high.x) / 2, (box.low.y + box.high.y) / 2)
+    let best = points[0]
+    let distance = 8 * LIMIT * LIMIT + 1
+    for p in points {
+        let v = difference(p, center)
+        let d = plan_dot(v, v)
+        if d < distance { best = p; distance = d }
+    }
+    best
+}
+
+fn ranked_vertices(points: Vec<Point>, vertical: bool) -> Vec<u64> {
+    let keys: Vec<u64> = []
+    let n = points.len()
+    for i: u64 in 0..n {
+        let value = if vertical { points[i].y } else { points[i].x }
+        keys.push(rank_x(value, i, n))
+    }
+    keys.sort()
+    keys
+}
+
 fn project_boundary(mut g: Gauge, points: Vec<Point>, boundary: Profile, reverse: bool, needed: i64) {
+    let n = points.len()
+    let box = extent(points)
+    let vertical = box.high.y - box.low.y > box.high.x - box.low.x
+    let keys = ranked_vertices(points, vertical)
+    let seed = nearest_seed(points, boundary)
     for ring: u64 in 1..boundary.bounds.len() {
         let end = boundary.bounds[ring]
         let a = boundary.points[end - 1]
         for j: u64 in boundary.bounds[ring - 1]..end {
             let b = boundary.points[j]
-            let x0 = smaller(a.x, b.x)
-            let x1 = larger(a.x, b.x)
-            let y0 = smaller(a.y, b.y)
-            let y1 = larger(a.y, b.y)
-            for p in points {
-                let dx = if p.x < x0 { x0 - p.x } else { larger(0, p.x - x1) }
-                let dy = if p.y < y0 { y0 - p.y } else { larger(0, p.y - y1) }
-                if (dx * dx + dy * dy).to_f64() > g.plan2 + 1.0 { continue }
-                consider_edge(mut g, p, a, b, reverse, needed)
+            consider_edge(mut g, seed, a, b, reverse, needed)
+            a = b
+        }
+    }
+    for ring: u64 in 1..boundary.bounds.len() {
+        let end = boundary.bounds[ring]
+        let a = boundary.points[end - 1]
+        for j: u64 in boundary.bounds[ring - 1]..end {
+            let b = boundary.points[j]
+            let radius = rounded(g.plan2.sqrt()) + 1
+            let x0 = smaller(a.x, b.x) - radius
+            let x1 = larger(a.x, b.x) + radius
+            let y0 = smaller(a.y, b.y) - radius
+            let y1 = larger(a.y, b.y) + radius
+            if x1 >= box.low.x && y1 >= box.low.y && x0 <= box.high.x && y0 <= box.high.y {
+                let low = if vertical { y0 } else { x0 }
+                let high = if vertical { y1 } else { x1 }
+                let first = lower_index(keys, rank_x(larger(-LIMIT, low), 0, n))
+                let last = lower_index(keys, rank_x(smaller(LIMIT, high), n, n))
+                for k: u64 in first..last {
+                    let p = points[keys[k] % n]
+                    if p.x < x0 || p.x > x1 || p.y < y0 || p.y > y1 { continue }
+                    consider_edge(mut g, p, a, b, reverse, needed)
+                }
             }
             a = b
         }

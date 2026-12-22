@@ -13,6 +13,15 @@ mise run test
 mise run run -- --help
 ```
 
+## Open a model offline
+
+```sh
+mise run run -- view examples/reducer.riv reducer.html input=30
+mise run run -- view examples/arm.riv arm.html lowerStop=-90 --trail=swing:90:tool:pen
+```
+
+Open either HTML file in a browser. Orbit the model, edit placements, play the mechanism and save the edited .riv file. Click an interference range in the arm to inspect the two axles. **These HTML files include the model source.** See the [studio guide](docs/releases/v0.8.0.md) and [scene format](docs/scene.md).
+
 ## Cut a fork profile
 
 ```sh

@@ -20,8 +20,8 @@ fn request(args: Vec<str>) -> Request {
     if args.len() < 2 { return Request { problem: "missing input" } }
     let job = Request { command: args[0].clone(), input: args[1].clone() }
     let start: u64 = 2
-    if job.command == "gap" {
-        if args.len() < 4 { return Request { problem: "expected gap INPUT FIRST SECOND" } }
+    if job.command == "gap" || job.command == "mesh" {
+        if args.len() < 4 { return Request { problem: "expected ${job.command} INPUT FIRST SECOND" } }
         job.target = args[2].clone()
         job.instance = args[3].clone()
         start = 4

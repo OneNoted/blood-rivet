@@ -1,6 +1,7 @@
 [tools]
 rust = "1.96.1"
 python = "3.14.7"
+node = "26.13.1"
 
 [tools."cargo:AfkaraLP/transfusion"]
 version = "rev:543fb88ec255ab785ac9098b5693c81f5394a580"
@@ -37,3 +38,6 @@ run = "python3 tools/plates.py"
 
 [tasks.gears]
 run = "python3 tools/gears.py"
+
+[tasks.poses]
+run = "python3 tools/posecheck.py"

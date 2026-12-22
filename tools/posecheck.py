@@ -1,0 +1,25 @@
+import subprocess
+import tempfile
+from pathlib import Path
+
+from proof import run
+
+
+def check(folder, name):
+    source = Path("examples") / f"{name}.riv"
+    root = folder / name
+    scene, obj, draft, edited, rebuilt = [root.with_suffix(ext) for ext in
+                                         (".json", ".obj", ".riv", ".edited.obj", ".rebuilt.obj")]
+    run("scene", source, scene)
+    run("obj", source, obj)
+    script = Path("viewer/model.js").read_text() + "\n" + Path("tools/posecheck.cjs").read_text()
+    subprocess.run(["node", "-", scene, source, obj, draft, edited], input=script, text=True, check=True)
+    run("obj", draft, rebuilt)
+    assert edited.read_bytes() == rebuilt.read_bytes()
+    print(f"Matched {name} before editing and after saving, undoing, redoing and rebuilding the model")
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as work:
+        for name in ("fork", "indicator", "arm", "reducer"):
+            check(Path(work), name)

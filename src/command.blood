@@ -16,6 +16,9 @@ fn produce(job: Request, model: Model) -> Output {
     if model.problem != "" { return Output { problem: model.problem.clone() } }
     if job.command == "check" { return Output { text: report(model) } }
     if job.command == "bom" { return Output { text: bom(model) } }
+    if job.command == "stl" && job.part == "" && model.instances.len() > 0 {
+        return stl(assembled(model))
+    }
     if job.part == "" && model.parts.len() != 1 {
         return Output { problem: "select one part with --part=NAME" }
     }

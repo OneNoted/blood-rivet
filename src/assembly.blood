@@ -1,0 +1,72 @@
+namespace rivet
+
+struct Instance {
+    name: str,
+    part: u64,
+    line: u64,
+    pose: Pose,
+    mesh: Mesh
+}
+
+fn instance_index(model: Model, name: str) -> u64 {
+    for i: u64 in 0..model.instances.len() {
+        if model.instances[i].name == name { return i }
+    }
+    model.instances.len()
+}
+
+fn add_instance(mut model: Model, name: str, part: u64, pose: Pose, line: u64) -> str {
+    if !identifier(name) { return "invalid instance name $name" }
+    if instance_index(model, name) < model.instances.len() { return "duplicate instance $name" }
+    let faces = model.parts[part].mesh.faces.len()
+    if model.instances.len() >= 128 || model.facets + faces > 65536 {
+        return "assembly exceeds 128 instances or 65536 triangles"
+    }
+    let mesh = placed(model.parts[part], pose)
+    if mesh.problem != "" { return "$name: ${mesh.problem}" }
+    model.instances.push(Instance { name: name.clone(), part: part, pose: pose, line: line, mesh: mesh })
+    model.facets += faces
+    ""
+}
+
+fn place(mut model: Model, args: Vec<str>, line: u64) -> str {
+    if args.len() < 6 || args.len() > 7 { return "expected place ID PART X Y Z [ANGLE]" }
+    let part = part_index(model.parts, args[2])
+    if part == model.parts.len() { return "unknown part ${args[2]}" }
+    let dims = arguments(args, 3, model.params.values)
+    if dims.problem != "" { return dims.problem.clone() }
+    let v = dims.values
+    let base = Point { x: v[0], y: v[1], z: v[2] }
+    let angle = if v.len() == 4 { v[3] } else { 0i64 }
+    add_instance(mut model, args[1], part, Pose { origin: base, angle: angle }, line)
+}
+
+fn append_mesh(mut target: Mesh, src: Mesh) {
+    let offset = target.vertices.len()
+    for p in src.vertices { target.vertices.push(p) }
+    for f in src.faces {
+        target.faces.push(Face { a: f.a + offset, b: f.b + offset, c: f.c + offset })
+    }
+}
+
+fn assembled(model: Model) -> Mesh {
+    let mesh = Mesh {}
+    for item in model.instances { append_mesh(mut mesh, item.mesh) }
+    mesh
+}
+
+fn quantities(model: Model) -> Vec<u64> {
+    let counts: Vec<u64> = []
+    let initial: u64 = if model.instances.len() == 0 { 1 } else { 0 }
+    for part in model.parts { counts.push(initial) }
+    for item in model.instances { counts[item.part] += 1 }
+    counts
+}
+
+fn assembly_bounds(model: Model) -> Bounds requires model.instances.len() > 0 {
+    let b = extent(model.instances[0].mesh.vertices)
+    for i: u64 in 1..model.instances.len() {
+        for p in model.instances[i].mesh.vertices { include_point(mut b, p) }
+    }
+    b
+}

@@ -10,6 +10,8 @@ struct Part {
 }
 
 struct Model {
+    instances: Vec<Instance> = [],
+    facets: u64 = 0,
     params: Parameters = Parameters {},
     parts: Vec<Part> = [],
     problem: str = ""
@@ -85,7 +87,9 @@ fn statement(mut model: Model, mut sketch: Sketch, args: Vec<str>, line: u64) ->
         }
         return "unexpected statement $op inside ${sketch.name}"
     }
-    if model.parts.len() > 0 && op != "part" { return "expected another part after completed part" }
+    if op == "place" { return place(mut model, args, line) }
+    if model.instances.len() > 0 { return "define all parts before placement" }
+    if model.parts.len() > 0 && op != "part" { return "expected part or place" }
     if op == "require" { return requirement(args, model.params.values) }
     if op == "param" || op == "let" { return define(mut model.params, args, line) }
     if op == "part" {

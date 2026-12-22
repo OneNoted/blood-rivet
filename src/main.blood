@@ -34,6 +34,7 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { std
     std.sys.Stdio.println("  dxf INPUT.riv OUTPUT.dxf [NAME=VALUE ...]")
     std.sys.Stdio.println("  stock WIDTH DEPTH HEIGHT [OUTPUT.stl]")
     std.sys.Stdio.println("Use --part=NAME to select a part for section, stl, draw, cut or dxf.")
+    std.sys.Stdio.println("STL includes all placed instances unless a local part is selected.")
     std.sys.Stdio.println("Dimensions use millimetres on a 0.001 mm grid.")
     if args.len() == 0 || (args.len() == 1 && args[0] == "--help") { 0u8 } else { 2u8 }
 }

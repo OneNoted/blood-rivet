@@ -1,0 +1,46 @@
+namespace rivet
+
+copy struct Pose { origin: Point = Point {}, angle: i64 = 0 }
+copy struct Spin { cosine: f64, sine: f64 }
+
+fn rotation(angle: i64) -> Spin {
+    let a = ((angle % 360000) + 360000) % 360000
+    if a == 0 { return Spin { cosine: 1.0, sine: 0.0 } }
+    if a == 90000 { return Spin { cosine: 0.0, sine: 1.0 } }
+    if a == 180000 { return Spin { cosine: -1.0, sine: 0.0 } }
+    if a == 270000 { return Spin { cosine: 0.0, sine: -1.0 } }
+    let radians = a.to_f64() * PI / 180000.0
+    Spin { cosine: radians.cos(), sine: radians.sin() }
+}
+
+fn transform(p: Point, spin: Spin, base: Point) -> Point {
+    let x = p.x.to_f64()
+    let y = p.y.to_f64()
+    Point {
+        x: base.x + rounded(x * spin.cosine - y * spin.sine),
+        y: base.y + rounded(x * spin.sine + y * spin.cosine),
+        z: base.z + p.z
+    }
+}
+
+fn in_workspace(p: Point) -> bool {
+    p.x >= -LIMIT && p.x <= LIMIT && p.y >= -LIMIT && p.y <= LIMIT && p.z >= -LIMIT && p.z <= LIMIT
+}
+
+fn placed(part: Part, pose: Pose) -> Mesh {
+    let spin = rotation(pose.angle)
+    let mesh = Mesh { faces: part.mesh.faces.clone() }
+    for p in part.mesh.vertices {
+        let q = transform(p, spin, pose.origin)
+        if !in_workspace(q) { return Mesh { problem: "placed geometry exceeds the work area" } }
+        mesh.vertices.push(q)
+    }
+    if pose.angle % 90000 != 0 {
+        for f in part.shape.cap {
+            if turn(mesh.vertices[f.a], mesh.vertices[f.b], mesh.vertices[f.c]) <= 0 {
+                return Mesh { problem: "rotation collapses or reverses a cap triangle on the grid" }
+            }
+        }
+    }
+    mesh
+}

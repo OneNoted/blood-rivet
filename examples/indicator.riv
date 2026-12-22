@@ -1,3 +1,4 @@
+param angle 30
 param baseRadius 48
 param shaftRadius 3
 param clearance 0.15
@@ -35,3 +36,9 @@ extrude washerStock
 part pivot
 circle 0 0 shaftRadius 32
 extrude baseStock+handStock+2*washerStock+2
+
+place face dial 0 0 0
+place lower washer 0 0 baseStock
+place pointer hand 0 0 baseStock+washerStock angle
+place upper washer 0 0 baseStock+washerStock+handStock
+place axle pivot 0 0 -1

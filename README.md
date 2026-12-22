@@ -12,3 +12,49 @@ mise install
 mise run test
 mise run run -- --help
 ```
+
+## Cut a fork profile
+
+```sh
+mise run run -- check examples/fork.riv
+mise run run -- stl examples/fork.riv fork.stl
+mise run run -- stl examples/fork.riv wide.stl gap=18 stock=5
+mise run run -- stock 84 36 6 blank.stl
+```
+
+Open the STL in a mesh viewer or slicer using millimetres. Choose a new filename for each export. The fork should measure 84 by 36 by 6 mm with a 14 mm opening. The wider version keeps the outer width and has a 5 mm thickness.
+
+## Write a part
+
+```text
+param width 36
+param stock 4
+let half width/2
+require width > 0 Use a positive width
+
+part wedge
+point -half 0
+point half 0
+point 0 24
+extrude stock
+```
+
+Save as `wedge.riv` and run `mise run run -- stl wedge.riv wedge.stl width=40`. Every instruction takes one line. Blank lines are optional.
+
+* `param NAME EXPR` declares a dimension with a default. Only parameters accept command-line overrides.
+* `let NAME EXPR` derives a value. Names start with an ASCII letter and contain up to 64 letters, digits or underscores. Define each name once before use.
+* `require LEFT OP RIGHT MESSAGE` checks a relation. Use `<`, `<=`, `>`, `>=`, `==` or `!=`. Separate the operator with spaces. The message is optional.
+* `part NAME` starts a single profile. Add 3 to 256 `point X Y` lines in boundary order, then `extrude HEIGHT`. The final edge closes automatically. Do not repeat the first point.
+
+Write expressions without spaces. Decimal values, names, parentheses and `+`, `-`, `*`, `/` are supported. Each arithmetic step must stay between -1000 and 1000 and land on the 0.001 grid. Choose the order of operations accordingly. Coordinates and heights are millimetres. Extrusion starts at Z zero and goes upward.
+
+[The first release](docs/releases/v0.1.0.md) covers the geometry checks and limitations.
+
+## Verify the mesh
+
+```sh
+mise run proof
+mise run blender
+```
+
+The Python check reads the generated triangle files, pairs edges in opposite directions and compares signed volume against a separate stock calculation. The optional second check requires Blender with its STL importer on PATH. It runs headlessly with factory settings. No reference meshes or third-party packages are required.

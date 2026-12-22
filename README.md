@@ -155,3 +155,14 @@ mise run stl
 ```
 
 The [STL guide](docs/releases/v0.10.0.md) covers ASCII and binary imports, normal diagnostics and reconstruction. Recovery targets vertical extrusions with planar caps. Keep the original model when available because STL carries no parametric design history.
+
+## Cut a batch from sheet stock
+
+```sh
+mise run run -- nest examples/reducer.riv 270 145 2 4 --sets=3
+mise run run -- map examples/reducer.riv pick.svg 1 270 145 2 4 --sets=3
+mise run run -- sheet examples/reducer.riv cut.dxf 1 270 145 2 4 --sets=3
+mise run layout
+```
+
+All six gears fit on one sheet. The [nesting guide](docs/releases/v0.11.0.md) covers margin and spacing, stock groups, grain direction and printing the pick list. Use `sheet` for full-scale paths and `map` for the annotated A4 key.

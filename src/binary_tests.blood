@@ -1,0 +1,41 @@
+namespace rivet
+
+test "binary STL preserves all micrometre positions through float32 encoding" {
+    let source = "${peg_source()}place left peg 983.721 -987.123 -21.534 17.123"
+    let m = parse_model(source, [])
+    let out = produce(request(["bstl", "in", "out"]), m)
+    assert out.problem == "" && out.bytes.len() == 84 + 50 * 8
+    let restored = load_stl(out.bytes.view_of())
+    assert restored.mesh.problem == "" && restored.kind == "binary"
+    assert restored.mesh.vertices.len() == 6 && restored.opposed == 0
+    assert stl(restored.mesh).text == stl(assembled(m)).text
+    let local = produce(request(["bstl", "in", "out", "--part=peg"]), m)
+    assert inspect(load_stl(local.bytes.view_of())).text.contains("signed_mm3=12.000000")
+}
+
+test "a solid prefix in an eighty-byte header does not imply text" {
+    let out = binary_stl(billet(Point { x: 1000, y: 2000, z: 3000 }))
+    let label = "solid "
+    for i: u64 in 0..label.len { out.bytes[i] = label.byte(i) }
+    assert load_stl(out.bytes.view_of()).kind == "binary"
+    let text = std.text.to_bytes(imported_block())
+    assert load_stl(text.view_of()).kind == "ascii"
+    out.bytes[80] = 15u8
+    assert load_stl(out.bytes.view_of()).mesh.problem.contains("size")
+}
+
+test "invalid binary components and truncated records are diagnosed" {
+    let out = binary_stl(billet(Point { x: 1000, y: 2000, z: 3000 }))
+    let raw = out.bytes.view_of()
+    for size in [0u64, 81u64, 84u64, 133u64, 683u64] {
+        assert load_stl(raw[0..size]).mesh.problem != ""
+    }
+    out.bytes[98] = 128u8
+    out.bytes[99] = 127u8
+    assert load_stl(out.bytes.view_of()).mesh.problem.contains("facet 1")
+    out.bytes[80] = 255u8
+    out.bytes[81] = 255u8
+    out.bytes[82] = 255u8
+    out.bytes[83] = 255u8
+    assert load_stl(out.bytes.view_of()).mesh.problem != ""
+}

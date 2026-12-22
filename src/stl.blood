@@ -1,6 +1,7 @@
 namespace rivet
 
 struct Output {
+    bytes: Vec<u8> = [],
     status: u8 = 0u8,
     text: str = "",
     problem: str = ""

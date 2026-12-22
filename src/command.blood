@@ -11,13 +11,14 @@ fn file_command(cmd: str) -> bool { cmd == "view" || cmd == "plate" || cmd == "s
 
 fn local_selector(cmd: str) -> bool { part_writer(cmd) || cmd == "section" || cmd == "mass" }
 
-fn mesh_writer(cmd: str) -> bool { cmd == "obj" || cmd == "stl" }
+fn mesh_writer(cmd: str) -> bool { cmd == "obj" || cmd == "stl" || cmd == "bstl" }
 
 fn part_writer(cmd: str) -> bool {
     cmd == "draw" || mesh_writer(cmd) || cmd == "cut" || cmd == "dxf"
 }
 
 fn part_output(cmd: str, part: Part, params: Parameters) -> Output {
+    if cmd == "bstl" { return binary_stl(part.mesh) }
     if cmd == "stl" { return stl(part.mesh) }
     if cmd == "obj" { return Output { text: object_group(part.mesh, part.name, 0) } }
     if cmd == "cut" { return cut_svg(part) }
@@ -51,10 +52,12 @@ fn produce(job: Request, model: Model) -> Output {
         if i >= model.instances.len() { return Output { problem: "unknown instance ${job.instance}" } }
         let item = model.instances[i]
         if job.command == "obj" { return Output { text: object_group(item.mesh, item.name, 0) } }
+        if job.command == "bstl" { return binary_stl(item.mesh) }
         return stl(item.mesh)
     }
     if mesh_writer(job.command) && job.part == "" && model.instances.len() > 0 {
         if job.command == "obj" { return obj_assembly(model) }
+        if job.command == "bstl" { return binary_stl(assembled(model)) }
         return stl(assembled(model))
     }
     if job.part == "" && model.parts.len() != 1 {

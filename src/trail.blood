@@ -7,6 +7,7 @@ struct Trail {
     instance: u64,
     datum: u64,
     samples: Vec<Sample> = [],
+    review: Review = Review {},
     box: Bounds = Bounds { low: Point {}, high: Point {} }
 }
 
@@ -35,6 +36,7 @@ fn read_trail(mut job: Request, token: str) -> str {
 
 fn trace_frame(mut trail: Trail, model: Model, value: i64, envelope: bool) {
     if envelope {
+        add_events(mut trail.review, trail.samples.len(), contacts(model))
         let box = assembly_bounds(model)
         if trail.samples.len() == 0 { trail.box = box }
         else {
@@ -66,6 +68,6 @@ fn trail_json(trail: Trail) -> str {
     }
     let a = trail.box.low
     let b = trail.box.high
-    text.push("],\"box\":[[${a.x},${a.y},${a.z}],[${b.x},${b.y},${b.z}]]}")
+    text.push("],\"box\":[[${a.x},${a.y},${a.z}],[${b.x},${b.y},${b.z}]],${review_json(trail.review)}}")
     text
 }

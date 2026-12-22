@@ -1,0 +1,50 @@
+namespace rivet
+
+copy struct Collision {
+    first: u64,
+    second: u64,
+    start: u64,
+    end: u64,
+    depth: i64
+}
+
+struct Review {
+    ranges: Vec<Collision> = [],
+    latest: Map<u64,u64> = Map.new(),
+    affected: u64 = 0
+}
+
+fn add_events(mut review: Review, frame: u64, hits: Vec<Hit>) {
+    let reported = false
+    for hit in hits {
+        if !(hit.kind is Contact.Overlap) { continue }
+        if !reported {
+            reported = true
+            review.affected += 1
+        }
+        let key = hit.second * hit.second + hit.first
+        let n = review.ranges.len()
+        let prior = review.latest.get(key) ?? n
+        if prior < n && review.ranges[prior].end + 1 == frame {
+            review.ranges[prior].end = frame
+            if hit.depth > review.ranges[prior].depth { review.ranges[prior].depth = hit.depth }
+        } else {
+            review.latest.insert(key, n)
+            review.ranges.push(Collision {
+                first: hit.first, second: hit.second,
+                start: frame, end: frame, depth: hit.depth
+            })
+        }
+    }
+}
+
+fn review_json(review: Review) -> str {
+    let data = "\"affected\":${review.affected},\"events\":["
+    for i: u64 in 0..review.ranges.len() {
+        let r = review.ranges[i]
+        if i > 0 { data.push(",") }
+        data.push("[${r.first},${r.second},${r.start},${r.end},${r.depth}]")
+    }
+    data.push("]")
+    data
+}

@@ -29,6 +29,7 @@ fn sample_motion(job: Request, base: Model) -> Output {
         if error != "" { return Output { problem: "frame $i at ${mm(value)} degrees: $error" } }
         if track {
             trace_frame(mut trail, model, value, embedded)
+            if trail.review.ranges.len() > 50000 { return Output { problem: "trail exceeds 50000 collision ranges" } }
         } else {
             let prefix = "$i,${mm(value)},"
             let hits = contacts(model)

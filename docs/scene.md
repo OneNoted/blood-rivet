@@ -43,3 +43,17 @@ The trail object names motor, instance and datum by index. Each entry in samples
 The optional design identifier is empty for anonymous models. Motors have a unit of `deg`, `min` or `s`. The motor value, limits and first field of each trail sample count thousandths of that unit. An integer ratio multiplies the input by degrees per unit. Poses and joint offsets remain in millidegrees. The resolved drive on a coupled wheel includes the tooth-count ratio.
 
 If a part has assigned stock, material contains its name, color is a six-digit RGB code prefixed by #, and mass_g gives the local stock weight in grams. Body placement leaves this mass unchanged.
+
+## Closed linkages
+
+If an instance has a `constraint`, solve that relation instead of taking its reference pose. Both `source` and `target` are pairs of instance index and datum index. Resolve each pair to the world pose of that datum. The `local` index belongs to the constrained part.
+
+For a `slider`, the source is the guide and the target supplies the pin. In guide coordinates let the planar target position be (x, y). The signed guide travel is x + branch × √(reach² − y²), where branch is 1 or −1. Round to micrometres, check the inclusive low and high stops, and move along guide X by this amount. Align the local frame with this point at the guide angle. The guide determines Z.
+
+For a `span`, rotate the vector from local to `end` into the direction from source to target in XY. Use the signed angle from the cross and dot products. Round to millidegrees, rotate the local point, and translate it onto the source. Check equal differences in Z and a planar length mismatch of at most two micrometres. The [linkage guide](releases/v0.13.0.md) explains residuals and branches.
+
+## Measured clearance
+
+With `--gauge`, the trail includes a gauge object. Its first and second fields index instances. The minimum field is the specified gap in micrometres. The closest field indexes the first minimum sample, favoring a failed reading on ties. Failures counts all samples outside tolerance.
+
+Every row in values corresponds to the same index in the trail samples. A row is `[gap,failed,contact,ax,ay,az,bx,by,bz]`. Gap and both witness points use micrometres and can contain fractions. The failed boolean records the unrounded comparison. The first point belongs to the first instance. For overlap the points coincide in the common volume. No penetration depth is implied.

@@ -189,3 +189,13 @@ mise run step
 ```
 
 [STEP export](docs/releases/v0.12.0.md) writes planar solids with named occurrences, local validation properties and optional material data. The optional verification task needs Open CASCADE’s DRAWEXE with MODELING and XDE.
+
+## Check a running clearance
+
+```sh
+mise run run -- gauge examples/ram.riv turn 120 carriage anvil 4
+mise run run -- view examples/ram.riv review.html turn=0 --trail=turn:120:rod:mid --gauge=carriage:anvil:5
+mise run gauges
+```
+
+The [clearance guide](docs/releases/v0.14.0.md) explains why the first run passes and the second shows a shortfall at full extension. Select Closest or Next failure to see the measured points in the model.

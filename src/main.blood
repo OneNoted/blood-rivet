@@ -7,7 +7,8 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { std
         args.push(value)
     }
     if args.len() == 36 { std.sys.Stdio.eprintln("too many arguments"); return 2u8 }
-    if (args.len() >= 2 && args[0] == "check") || (args.len() >= 3 && part_writer(args[0])) {
+    if (args.len() >= 2 && args[0] == "check") || (args.len() >= 3 && part_writer(args[0]))
+        || (args.len() >= 4 && args[0] == "section") {
         return model_command(args)?
     }
     if (args.len() == 4 || args.len() == 5) && args[0] == "stock" {
@@ -25,6 +26,7 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { std
     }
     std.sys.Stdio.println("usage: rivet COMMAND ...")
     std.sys.Stdio.println("  check INPUT.riv [NAME=VALUE ...]")
+    std.sys.Stdio.println("  section INPUT.riv x|y OFFSET [NAME=VALUE ...]")
     std.sys.Stdio.println("  stl INPUT.riv OUTPUT.stl [NAME=VALUE ...]")
     std.sys.Stdio.println("  cut INPUT.riv OUTPUT.svg [NAME=VALUE ...]")
     std.sys.Stdio.println("  dxf INPUT.riv OUTPUT.dxf [NAME=VALUE ...]")

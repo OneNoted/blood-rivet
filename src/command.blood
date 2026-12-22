@@ -14,7 +14,7 @@ fn part_output(cmd: str, part: Part) -> Output {
 fn model_command(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
     let input = args[1]
     let check = args[0] == "check"
-    let start: u64 = if check { 2 } else { 3 }
+    let start: u64 = if check { 2 } else if args[0] == "section" { 4 } else { 3 }
     let overrides: Vec<str> = []
     for i: u64 in start..args.len() { overrides.push(args[i].clone()) }
     let source = std.sys.Fs.read_text(input)?
@@ -22,6 +22,19 @@ fn model_command(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails
     if model.problem != "" {
         std.sys.Stdio.eprintln("$input: ${model.problem}")
         return 2u8
+    }
+    if args[0] == "section" {
+        if args[2] != "x" && args[2] != "y" {
+            std.sys.Stdio.eprintln("expected x or y for the section axis")
+            return 2u8
+        }
+        let offset = dimension(args[3], model.params.values)
+        if offset.problem != "" {
+            std.sys.Stdio.eprintln(offset.problem)
+            return 2u8
+        }
+        std.sys.Stdio.println(section_table(model.parts[0], args[2], offset.value))
+        return 0u8
     }
     if !check {
         let code = save(args[2], part_output(args[0], model.parts[0]))?

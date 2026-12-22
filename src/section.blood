@@ -1,0 +1,73 @@
+namespace rivet
+
+copy struct Crossing { numerator: i64, denominator: i64 }
+copy struct Interval { start: Crossing, end: Crossing }
+
+fn project_section(p: Point, fixed_x: bool) -> Point {
+    if fixed_x { return xy(p.y, p.x) }
+    p
+}
+
+fn crossing(a: Point, b: Point, y: i64) -> Crossing requires a.y != b.y {
+    let n = a.x * (b.y - y) + b.x * (y - a.y)
+    let d = b.y - a.y
+    if d < 0 { return Crossing { numerator: -n, denominator: -d } }
+    Crossing { numerator: n, denominator: d }
+}
+
+fn before_crossing(a: Crossing, b: Crossing) -> bool {
+    a.numerator * b.denominator < b.numerator * a.denominator
+}
+
+fn section(p: Profile, fixed_x: bool, at: i64) -> Vec<Interval> {
+    let hits: Vec<Crossing> = []
+    for ring: u64 in 1..p.bounds.len() {
+        let start = p.bounds[ring - 1]
+        let end = p.bounds[ring]
+        for i: u64 in start..end {
+            let j = if i + 1 == end { start } else { i + 1 }
+            let a = project_section(p.points[i], fixed_x)
+            let b = project_section(p.points[j], fixed_x)
+            if (a.y > at) == (b.y > at) { continue }
+            let hit = crossing(a, b, at)
+            let k = hits.len()
+            hits.push(hit)
+            while k > 0 && before_crossing(hit, hits[k - 1]) {
+                hits[k] = hits[k - 1]
+                k -= 1
+            }
+            hits[k] = hit
+        }
+    }
+    let spans: Vec<Interval> = []
+    for i: u64 in 0..hits.len() / 2 {
+        let a = hits[i * 2]
+        let b = hits[i * 2 + 1]
+        if !before_crossing(a, b) { continue }
+        let count = spans.len()
+        if count > 0 && !before_crossing(spans[count - 1].end, a) {
+            spans[count - 1].end = b
+        } else {
+            spans.push(Interval { start: a, end: b })
+        }
+    }
+    spans
+}
+
+fn nanometres(c: Crossing) -> i64 {
+    let n = c.numerator * 1000
+    let d = c.denominator
+    if n < 0 { return (n - d / 2) / d }
+    (n + d / 2) / d
+}
+
+fn section_table(part: Part, axis: str, where: i64) -> str {
+    let spans = section(part.shape, axis == "x", where)
+    let text = "axis,offset_mm,start_mm,end_mm,length_mm,thickness_mm"
+    for span in spans {
+        let a = nanometres(span.start)
+        let b = nanometres(span.end)
+        text.push("\n$axis,${mm(where)},${fixed(a, 6)},${fixed(b, 6)},${fixed(b - a, 6)},${mm(part.height)}")
+    }
+    text
+}

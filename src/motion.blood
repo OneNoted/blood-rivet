@@ -1,6 +1,7 @@
 namespace rivet
 
 struct Motor {
+    unit: str = "deg",
     name: str,
     value: i64,
     low: i64,
@@ -23,21 +24,34 @@ fn motor_index(model: Model, name: str) -> u64 {
     model.motors.len()
 }
 
+fn input_name(unit: str) -> str {
+    if unit == "min" { return "minutes" }
+    if unit == "s" { return "seconds" }
+    "degrees"
+}
+
+fn input_column(unit: str) -> str {
+    if unit == "deg" { return "angle_deg" }
+    "time_$unit"
+}
+
 fn define_motor(mut model: Model, args: Vec<str>, line: u64) -> str {
     if model.instances.len() == 0 { return "place instances before motors" }
-    if args.len() != 5 || !identifier(args[1]) { return "expected motor NAME ANGLE MIN MAX" }
+    if args.len() < 5 || args.len() > 6 || !identifier(args[1]) { return "expected motor NAME INPUT MIN MAX [UNIT]" }
+    let unit = if args.len() == 6 { args[5].clone() } else { "deg" }
+    if unit != "deg" && unit != "s" && unit != "min" { return "motor unit must be deg, s or min" }
     let name = args[1]
     if model.params.values.contains_key(name) || motor_index(model, name) < model.motors.len() {
         return "duplicate input $name"
     }
     if model.motors.len() >= 32 { return "assembly exceeds 32 motors" }
-    let dims = arguments(args, 2, model.params.values)
+    let dims = arguments([args[2], args[3], args[4]], 0, model.params.values)
     if dims.problem != "" { return dims.problem.clone() }
     let v = dims.values
     if v[1] >= v[2] || v[0] < v[1] || v[0] > v[2] { return "invalid motor range or default for $name" }
     let value = overridden(mut model.params, name, v[0], line)
-    if value < v[1] || value > v[2] { return "motor $name outside range ${mm(v[1])} to ${mm(v[2])} degrees" }
-    model.motors.push(Motor { name: name.clone(), value: value, low: v[1], high: v[2], line: line })
+    if value < v[1] || value > v[2] { return "motor $name outside range ${mm(v[1])} to ${mm(v[2])} ${input_name(unit)}" }
+    model.motors.push(Motor { unit: unit, name: name.clone(), value: value, low: v[1], high: v[2], line: line })
     ""
 }
 

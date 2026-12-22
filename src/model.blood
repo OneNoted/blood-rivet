@@ -13,6 +13,7 @@ struct Part {
 }
 
 struct Model {
+    design: str = "",
     materials: Vec<Material> = [],
     couplings: Vec<Coupling> = [],
     motors: Vec<Motor> = [],
@@ -106,6 +107,14 @@ fn statement(mut model: Model, mut sketch: Sketch, args: Vec<str>, line: u64) ->
     if op == "place" { return place(mut model, args, line) }
     if model.instances.len() > 0 { return "define all parts before placement" }
     if model.parts.len() > 0 && op != "part" { return "expected part or place" }
+    if op == "design" {
+        if args.len() != 2 || !identifier(args[1]) || args[1].len > 24 {
+            return "expected design NAME with at most 24 identifier characters"
+        }
+        if model.design != "" { return "duplicate design name" }
+        model.design = args[1].clone()
+        return ""
+    }
     if op == "material" { return define_material(mut model, args) }
     if op == "require" { return requirement(args, model.params.values) }
     if op == "param" || op == "let" { return define(mut model.params, args, line) }

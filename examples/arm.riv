@@ -1,3 +1,4 @@
+design DraftingArm
 param lowerStop -50
 param shoulder 25
 param elbow 60

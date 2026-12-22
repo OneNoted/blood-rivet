@@ -114,7 +114,8 @@ fn plate(model: Model, fixed_x: bool, at: i64) -> Output {
         }
     }
     let axes = if fixed_x { "Y / -X" } else { "X / Y" }
-    let out = sheet_header("Assembly   /   $axes", true)
+    let title = if model.design == "" { "Assembly" } else { model.design.clone() }
+    let out = sheet_header("$title   /   $axes", true)
     out.push(plate_plan(model, s, fixed_x))
     out.push(plate_section(model, cut, s, fixed_x, at))
     out.push(plate_key(model, s))

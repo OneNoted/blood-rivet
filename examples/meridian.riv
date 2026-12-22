@@ -1,3 +1,4 @@
+design Meridian
 param toothStock 3
 param plateStock 4
 param handStock 2
@@ -203,7 +204,7 @@ mate westHead head origin westStud cap
 mate northHead head origin northStud cap
 mate southHead head origin southStud cap
 
-motor time 610 0 720
+motor time 610 0 720 min
 drive input time -6 1
 couple input transfer
 couple returnDrive output

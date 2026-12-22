@@ -5,11 +5,11 @@ fn sample_motion(job: Request, base: Model) -> Output {
     if axis == base.motors.len() { return Output { problem: "unknown motor ${job.motor}" } }
     let motor = base.motors[axis]
     if job.intervals <= 0 || motor.high - motor.low < job.intervals {
-        return Output { problem: "intervals exceed millidegree resolution" }
+        return Output { problem: "intervals exceed input resolution" }
     }
     let track = job.command != "sweep"
     let embedded = job.command == "view" || job.command == "scene"
-    let out = Output { text: "frame,angle_deg,first,second,contact,z_span_mm" }
+    let out = Output { text: "frame,${input_column(motor.unit)},first,second,contact,z_span_mm" }
     let target: u64 = 0
     let datum: u64 = 0
     if track {
@@ -26,7 +26,7 @@ fn sample_motion(job: Request, base: Model) -> Output {
         let value = motor.low + nearest_ratio((motor.high - motor.low) * i, job.intervals)
         model.motors[axis].value = value
         let error = solve_pose(mut model)
-        if error != "" { return Output { problem: "frame $i at ${mm(value)} degrees: $error" } }
+        if error != "" { return Output { problem: "frame $i at ${mm(value)} ${input_name(motor.unit)}: $error" } }
         if track {
             trace_frame(mut trail, model, value, embedded)
             if trail.review.ranges.len() > 50000 { return Output { problem: "trail exceeds 50000 collision ranges" } }
@@ -39,6 +39,6 @@ fn sample_motion(job: Request, base: Model) -> Output {
             for hit in hits { write_hit(mut out, model, hit, prefix) }
         }
     }
-    if track { out.text = if embedded { trail_json(trail) } else { track_csv(trail) } }
+    if track { out.text = if embedded { trail_json(trail) } else { track_csv(trail, motor.unit) } }
     out
 }

@@ -63,7 +63,7 @@ fn scene(model: Model, job: Request) -> Output {
     if model.instances.len() == 0 && model.parts.len() != 1 {
         return Output { problem: "place instances before exporting a multi-part scene" }
     }
-    let text = "{\"format\":\"rivet-1\",\"units\":[\"um\",\"mdeg\"],\"parameters\":["
+    let text = "{\"format\":\"rivet-1\",\"design\":\"${model.design}\",\"units\":[\"um\",\"mdeg\"],\"parameters\":["
     for i: u64 in 0..model.params.inputs.len() {
         let p = model.params.inputs[i]
         if i > 0 { text.push(",") }
@@ -73,7 +73,7 @@ fn scene(model: Model, job: Request) -> Output {
     for i: u64 in 0..model.motors.len() {
         let m = model.motors[i]
         if i > 0 { text.push(",") }
-        text.push("{\"name\":\"${m.name}\",\"value\":${m.value},\"line\":${m.line},\"low\":${m.low},\"high\":${m.high}}")
+        text.push("{\"name\":\"${m.name}\",\"value\":${m.value},\"line\":${m.line},\"low\":${m.low},\"high\":${m.high},\"unit\":\"${m.unit}\"}")
     }
     text.push("],\"parts\":[")
     for i: u64 in 0..model.parts.len() {

@@ -8,11 +8,12 @@ fn half_units(twice: i64, digits: u64) -> str requires twice >= 0 {
 fn report(model: Model) -> str {
     if model.problem != "" { return model.problem.clone() }
     let out: str = ""
+    if model.design != "" { out.push("design ${model.design}\n") }
     for item in model.params.inputs {
         out.push("param ${item.name}=${mm(item.value)}\n")
     }
     for motor in model.motors {
-        out.push("motor ${motor.name}=${mm(motor.value)} range_deg=${mm(motor.low)}..${mm(motor.high)}\n")
+        out.push("motor ${motor.name}=${mm(motor.value)} range_${motor.unit}=${mm(motor.low)}..${mm(motor.high)}\n")
     }
     for p in model.parts {
         if p.name != model.parts[0].name { out.push("\n") }

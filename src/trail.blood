@@ -48,8 +48,8 @@ fn trace_frame(mut trail: Trail, model: Model, value: i64, envelope: bool) {
     trail.samples.push(Sample { angle: value, point: point })
 }
 
-fn track_csv(trail: Trail) -> str {
-    let text = "frame,angle_deg,x_mm,y_mm,z_mm,orientation_deg"
+fn track_csv(trail: Trail, unit: str) -> str {
+    let text = "frame,${input_column(unit)},x_mm,y_mm,z_mm,orientation_deg"
     for i: u64 in 0..trail.samples.len() {
         let sample = trail.samples[i]
         let p = sample.point.origin

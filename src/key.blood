@@ -21,7 +21,7 @@ fn plate_key(model: Model, s: Sheet) -> str {
         out.push(annotation(208000, y + 2000, "start", "label", "MOTOR INPUTS"))
         y += 10000
         for motor in model.motors {
-            out.push(schedule_row(y, motor.name, "${mm(motor.value)}°"))
+            out.push(schedule_row(y, motor.name, "${mm(motor.value)} ${motor.unit}"))
             y += 7000
         }
     }

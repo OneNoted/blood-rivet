@@ -13,6 +13,18 @@ mise run test
 mise run run -- --help
 ```
 
+## Follow a slider-crank
+
+```sh
+mise run run -- view examples/ram.riv Thistle.html --trail=turn:120:rod:mid
+mise run run -- diagram examples/ram.riv cycle.svg turn 360 carriage
+mise run run -- plate examples/ram.riv stack.svg y 0
+mise run run -- step examples/ram.riv Thistle.step
+mise run ram
+```
+
+Open Thistle.html and press Play. Select the brass carriage to read its travel, or seek a sampled point along the path of the connecting rod. The [linkage guide](docs/releases/v0.13.0.md) covers finite guides, pin connections, pressure angle and rounding errors.
+
 ## Run the clock
 
 ```sh

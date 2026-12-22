@@ -1,0 +1,37 @@
+param baseRadius 48
+param shaftRadius 3
+param clearance 0.15
+param baseStock 5
+param handStock 2
+param washerStock 0.8
+let boreRadius shaftRadius+clearance
+let reach baseRadius-3
+let half 4
+require clearance > 0 Allow the hand to turn
+require half > boreRadius The hand needs a web around the pivot
+require reach > 22 Keep the tip outside the hub
+
+part dial
+circle 0 0 baseRadius 96
+bore 0 0 boreRadius 32
+bolts 0 0 baseRadius-7 12 1.4 12 90
+extrude baseStock
+
+part hand
+point -14 -half
+point reach-10 -half
+point reach 0
+point reach-10 half
+point -14 half
+point -17 0
+bore 0 0 boreRadius 32
+extrude handStock
+
+part washer
+circle 0 0 7 32
+bore 0 0 boreRadius 32
+extrude washerStock
+
+part pivot
+circle 0 0 shaftRadius 32
+extrude baseStock+handStock+2*washerStock+2

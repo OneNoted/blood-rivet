@@ -45,8 +45,7 @@ fn sheet_for(part: Part) -> Sheet {
 fn paper_x(s: Sheet, x: i64) -> i64 { s.left + scaled(s.scale, x - s.box.low.x) }
 fn paper_y(s: Sheet, y: i64) -> i64 { s.top + scaled(s.scale, s.box.high.y - y) }
 
-fn drawing(model: Model) -> Output {
-    let part = model.parts[0]
+fn drawing(part: Part, params: Parameters) -> Output {
     let sheet = sheet_for(part)
     if sheet.right - sheet.left < 350 || sheet.bottom - sheet.top < 350 || sheet.lower - sheet.upper < 350 {
         return Output { problem: "aspect ratio leaves a view below the drawing line weight" }
@@ -55,7 +54,7 @@ fn drawing(model: Model) -> Output {
     let out = sheet_header(part.name)
     out.push(plan_view(part, sheet))
     out.push(section_view(part, sheet))
-    out.push(schedule(model.params, part, sheet))
+    out.push(schedule(params, part, sheet))
     out.push("</svg>\n")
     Output { text: out }
 }

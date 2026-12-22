@@ -85,11 +85,13 @@ fn statement(mut model: Model, mut sketch: Sketch, args: Vec<str>, line: u64) ->
         }
         return "unexpected statement $op inside ${sketch.name}"
     }
-    if model.parts.len() > 0 { return "unexpected statement after completed part" }
+    if model.parts.len() > 0 && op != "part" { return "expected another part after completed part" }
     if op == "require" { return requirement(args, model.params.values) }
     if op == "param" || op == "let" { return define(mut model.params, args, line) }
     if op == "part" {
         if args.len() != 2 || !identifier(args[1]) { return "expected part NAME" }
+        let prior = part_index(model.parts, args[1])
+        if prior < model.parts.len() { return "duplicate part ${args[1]} from line ${model.parts[prior].line}" }
         sketch = Sketch { name: args[1].clone(), line: line }
         return ""
     }

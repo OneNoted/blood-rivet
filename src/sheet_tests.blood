@@ -12,7 +12,7 @@ test "print scale is uniform in plan and section and honors all three dimensions
 
 test "section spans align with the dimensioned view" {
     let m = parse_model("part disk\ncircle -10 3 6 4\nbore -10 3 2 4\nextrude 1", [])
-    let out = drawing(m)
+    let out = drawing(m.parts[0], m.params)
     assert out.problem == ""
     assert out.text.contains("width=\"297mm\" height=\"210mm\"")
     assert out.text.contains("x=\"78.000\" y=\"162.500\" width=\"20.000\" height=\"5.000\"")
@@ -22,6 +22,6 @@ test "section spans align with the dimensioned view" {
 
 test "a view smaller than the line weight fails explicitly" {
     let m = parse_model("part foil\ncircle 0 0 50 8\nextrude 0.001", [])
-    assert m.problem == "" && drawing(m).problem.contains("line weight")
+    assert m.problem == "" && drawing(m.parts[0], m.params).problem.contains("line weight")
     assert cut_svg(m.parts[0]).problem == ""
 }

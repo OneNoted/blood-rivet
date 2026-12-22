@@ -1,0 +1,54 @@
+namespace rivet
+
+struct Request {
+    command: str = "",
+    input: str = "",
+    output: str = "",
+    part: str = "",
+    axis: str = "",
+    offset: str = "",
+    overrides: Vec<str> = [],
+    problem: str = ""
+}
+
+fn request(args: Vec<str>) -> Request {
+    if args.len() < 2 { return Request { problem: "missing input" } }
+    let job = Request { command: args[0].clone(), input: args[1].clone() }
+    let start: u64 = 2
+    if job.command == "section" {
+        if args.len() < 4 || (args[2] != "x" && args[2] != "y") {
+            return Request { problem: "expected section INPUT x|y OFFSET" }
+        }
+        job.axis = args[2].clone()
+        job.offset = args[3].clone()
+        start = 4
+    } else if part_writer(job.command) {
+        if args.len() < 3 || args[2] == "" || args[2].starts_with("--") {
+            return Request { problem: "missing output file" }
+        }
+        job.output = args[2].clone()
+        start = 3
+    } else if job.command != "check" && job.command != "bom" {
+        return Request { problem: "unknown command ${job.command}" }
+    }
+    for i: u64 in start..args.len() {
+        let arg = args[i]
+        if arg.starts_with("--part=") {
+            let pair = arg.split_once("=") ?? break
+            if !identifier(pair.after) || job.part != "" || job.command == "check" || job.command == "bom" {
+                return Request { problem: "invalid or misplaced --part option" }
+            }
+            job.part = pair.after.clone()
+        } else {
+            job.overrides.push(arg.clone())
+        }
+    }
+    job
+}
+
+fn part_index(parts: Vec<Part>, name: str) -> u64 {
+    for i: u64 in 0..parts.len() {
+        if parts[i].name == name { return i }
+    }
+    parts.len()
+}

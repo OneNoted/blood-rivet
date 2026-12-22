@@ -1,0 +1,21 @@
+namespace rivet
+
+fn write_new(path: str, data: [u8]) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open(path, .CreateNew)?
+    try {
+        std.sys.Fs.write_all(fd, data)?
+    } catch {
+        e => { let _ = try std.sys.Fs.close(move fd); fail e },
+    }
+    std.sys.Fs.close(move fd)?
+}
+
+fn save(path: str, out: Output) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
+    if out.problem != "" {
+        std.sys.Stdio.eprintln(out.problem)
+        return 2u8
+    }
+    let bytes = std.text.to_bytes(out.text)
+    write_new(path, bytes.view_of())?
+    0u8
+}

@@ -1,0 +1,25 @@
+namespace rivet
+
+test "axis and oblique normals are normalized with a stable precision" {
+    assert direction(Point { x: -3, z: 4 }) == "-0.600000000 0.000000000 0.800000000"
+    assert direction(Point { x: 1, y: 1 }) == "0.707106781 0.707106781 0.000000000"
+    assert direction(Point { z: 1000000000000 }) == "0.000000000 0.000000000 1.000000000"
+}
+
+test "stock STL contains exact vertices with 12 complete facets" {
+    let out = stl(billet(Point { x: 30456, y: 1000, z: 1 }))
+    assert out.problem == "" && out.text.starts_with("solid rivet\n")
+    assert out.text.ends_with("endsolid rivet\n")
+    assert out.text.split("endfacet").len() == 13
+    assert out.text.split("vertex ").len() == 37
+    assert out.text.contains("vertex 30.456 1.000 0.001")
+}
+
+test "invalid geometry cannot produce a partial export" {
+    let m = Mesh { vertices: [Point {}, Point { x: 1 }, Point { x: 2 }] }
+    assert stl(m).problem == "empty mesh"
+    m.faces.push(Face { a: 0, b: 1, c: 2 })
+    assert stl(m).problem == "collapsed triangle"
+    m.faces[0].b = 3
+    assert stl(m).problem == "missing vertex" && stl(m).text == ""
+}

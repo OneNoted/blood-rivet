@@ -50,3 +50,6 @@ run = "python3 tools/clock.py"
 
 [tasks.stl]
 run = "python3 tools/stlproof.py"
+
+[tasks.layout]
+run = "python3 tools/layout.py"

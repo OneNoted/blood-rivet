@@ -7,7 +7,7 @@ from proof import run
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as work:
-        path = Path(work) / "fork.stl"
-        run("stl", "examples/fork.riv", path)
+        for name in ("fork", "flange", "adjuster"):
+            run("stl", f"examples/{name}.riv", Path(work) / f"{name}.stl")
         subprocess.run(["blender", "--background", "--factory-startup", "--threads", "1",
-                        "--python-exit-code", "1", "--python", "tools/read_mesh.py", "--", path], check=True)
+                        "--python-exit-code", "1", "--python", "tools/read_mesh.py", "--", work], check=True)

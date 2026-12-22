@@ -4,6 +4,7 @@ import tempfile
 from pathlib import Path
 
 from geometry import closed, read_stl
+from holes import patterns, perforated
 
 
 def run(*args, expected=0):
@@ -50,4 +51,6 @@ def check_errors(folder):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as work:
         check_forks(Path(work))
+        patterns(Path(work), run)
+        perforated(Path(work), run)
         check_errors(Path(work))

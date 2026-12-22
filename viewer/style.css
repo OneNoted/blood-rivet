@@ -1,0 +1,184 @@
+:root {
+    color-scheme: dark;
+    font: 14px/1.45 system-ui, sans-serif;
+    background: #101923;
+    color: #ebf1f5;
+    --panel: #15212b;
+    --rule: #2b3b48;
+    --accent: #73d7c6;
+    --muted: #9db1c1;
+    --mono: "DejaVu Sans Mono", monospace;
+}
+* { box-sizing: border-box }
+body {
+    height: 100vh;
+    height: 100dvh;
+    display: flex;
+    margin: 0;
+    flex-direction: column;
+    overflow: hidden;
+}
+[hidden] { display: none !important }
+button, select, input {
+    color: inherit;
+    border: 1px solid var(--rule);
+    background: #1d2c38;
+    font: 500 13px/1.3 system-ui, sans-serif;
+    border-radius: 6px;
+    min-width: 0;
+    padding: 7px 10px;
+}
+button, select, summary { cursor: pointer }
+button { white-space: nowrap }
+button:hover:not(:disabled), select:hover { background: #304558 }
+button:disabled { opacity: 0.38; cursor: default }
+button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}
+button.primary { background: var(--accent); color: #0e2926; padding-inline: 16px; font-weight: 700 }
+button.primary:hover:not(:disabled) { background: #8becdd }
+button.icon { background: transparent; border: 0; font-size: 21px; padding: 2px 6px }
+button[aria-pressed=true], button[aria-expanded=true] { color: #99eee1; background: #214443 }
+button.wide { width: 100%; margin-top: 6px }
+input { background: #101b24 }
+input[type=number] { width: 100px; font: 12px var(--mono); padding: 7px 5px }
+input[type=range] { width: 100%; accent-color: var(--accent); height: 20px; margin: 5px 0 10px; padding: 0; cursor: pointer }
+header, footer, nav, .row, .group, #toolbar, #motion {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+header, footer, nav { background: #111b25; flex: none }
+header { height: 60px; padding: 0 18px; border-bottom: 1px solid var(--rule) }
+header strong { font-size: 18px; white-space: nowrap; letter-spacing: -0.5px }
+header strong span { font-weight: 400; color: var(--muted) }
+.divider { width: 1px; align-self: stretch; margin: 16px 8px; background: var(--rule) }
+#project { font: 13px var(--mono); color: #c3d0db }
+.elide { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.grow { flex: 1 }
+main {
+    min-height: 0;
+    position: relative;
+    flex: 1;
+    display: grid;
+    grid-template-columns: clamp(210px, 18vw, 280px) minmax(0, 1fr) clamp(244px, 20vw, 310px);
+}
+article { display: flex; flex-direction: column; min-height: 0; min-width: 0 }
+#stage { position: relative; flex: 1; min-height: 0 }
+canvas {
+    width: 100%;
+    height: 100%;
+    position: absolute;
+    inset: 0;
+    touch-action: none;
+    cursor: grab;
+    outline: none;
+}
+canvas:active { cursor: grabbing }
+#toolbar {
+    position: absolute;
+    top: 14px;
+    left: 0;
+    right: 0;
+    flex-wrap: wrap;
+    justify-content: center;
+    pointer-events: none;
+}
+.group {
+    padding: 3px;
+    gap: 1px;
+    border: 1px solid #375061;
+    background: #12222ded;
+    border-radius: 9px;
+    box-shadow: 0 3px 14px #0002;
+    pointer-events: auto;
+}
+.group button { font-size: 12px; padding: 6px 9px; border: 0 }
+.group button:not([aria-pressed=true]) { background: transparent }
+.group button:hover { color: var(--accent) }
+#notice {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: 12px;
+    background: #592926;
+    color: #ffd1c2;
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-size: 13px;
+}
+#motion { background: var(--panel); border-top: 1px solid var(--rule); padding: 12px 16px }
+#motion input[type=range] { margin: 0 8px; flex: 1 }
+#motion select { max-width: 30% }
+#play { width: 68px; color: var(--accent) }
+aside { min-height: 0; background: var(--panel); overflow: auto; scrollbar-color: #3a5262 var(--panel); scrollbar-width: thin }
+#treePanel { border-right: 1px solid var(--rule) }
+#inspector { border-left: 1px solid var(--rule) }
+section { padding: 18px; border-bottom: 1px solid var(--rule) }
+h2, summary {
+    color: var(--muted);
+    margin: 0 0 14px;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1.4px;
+}
+.row { justify-content: space-between; margin-bottom: 12px }
+.row:last-child { margin-bottom: 0 }
+.row h2 { margin: 0 }
+#count { font: 12px var(--mono); color: var(--muted) }
+h3 { overflow-wrap: anywhere; font-size: 17px; margin: 4px 0 12px }
+p { margin: 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere }
+#relation:empty { display: none }
+#relation { margin: 0 0 12px }
+#filter { width: 100%; margin-bottom: 8px }
+#tree { display: grid; margin: 0 -7px 14px; max-height: 47vh; overflow-y: auto }
+#tree div { display: flex; min-width: 0; align-items: stretch }
+#tree button { display: flex; align-items: center; gap: 9px; min-width: 0; overflow: hidden; padding: 7px 8px; border: none }
+#tree button:not([aria-pressed=true]) { background: transparent }
+#tree button:first-child { flex: 1 }
+#tree button:hover { background: #293c48 }
+#tree button.eye { color: var(--muted); background: transparent; padding: 6px }
+#tree span { display: block; text-align: left; text-overflow: ellipsis; overflow: hidden }
+#tree small { display: block; color: var(--muted); overflow: hidden; text-overflow: ellipsis; margin-top: 3px }
+.swatch { height: 10px; width: 10px; border-radius: 3px; flex: none }
+.faded { opacity: 0.5 }
+#clear { padding: 1px 9px; font-size: 18px }
+#fields { margin-bottom: 12px }
+#fields label { margin-bottom: 6px }
+aside label { display: flex; justify-content: space-between; align-items: center; font-size: 13px }
+aside select { width: 100%; margin-bottom: 8px }
+dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 10px; margin: 0; font-size: 12px }
+dt { color: var(--muted); overflow-wrap: anywhere }
+dd, output { font: 12px/1.5 var(--mono); margin: 0; text-align: right }
+dd { max-width: 132px; overflow-wrap: anywhere }
+output { color: var(--accent) }
+footer { border-top: 1px solid var(--rule); color: var(--muted); font-size: 12px; height: 38px; padding: 0 16px }
+footer .divider { margin-block: 9px }
+footer button { background: none; border: 0; font-size: 12px; color: #d3e2e8 }
+nav { display: none }
+@media (max-width: 980px) {
+    main { grid-template-columns: 1fr }
+    nav { display: flex; padding: 5px 10px; border-bottom: 1px solid var(--rule) }
+    nav button { font-size: 12px; padding: 5px 12px; flex: 1 }
+    aside { position: absolute; top: 0; bottom: 0; width: min(295px, 85vw); z-index: 3; box-shadow: 0 6px 40px #0007 }
+    aside:not(.open), .hint, footer .divider { display: none }
+    #treePanel { left: 0 }
+    #inspector { right: 0 }
+}
+@media (max-width: 640px) {
+    header { height: 46px; gap: 4px; padding: 0 8px }
+    header strong { font-size: 16px }
+    header strong span, header .divider, #project { display: none }
+    header button, header button.primary { padding: 6px; font-size: 12px }
+    header button.icon { padding-inline: 3px }
+    .logo { width: 24px }
+    #toolbar { top: 8px; gap: 5px }
+    .group button { padding: 5px 6px; font-size: 11px }
+    #motion { padding: 8px; gap: 4px }
+    #play { width: 53px; padding-inline: 4px }
+    #motion input[type=number] { width: 68px }
+    #motion select { max-width: 25% }
+    footer { padding: 0 8px; font-size: 11px }
+}

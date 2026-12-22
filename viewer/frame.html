@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'">
+<title>Rivet Studio</title>
+<style>@STYLE@</style>
+</head>
+<body>
+<header>
+    <svg class="logo" width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+        <path d="M16 1 29 8.5v15L16 31 3 23.5v-15Z" fill="#6ed4c8"/>
+        <path d="m9 12 7-4 7 4v8l-7 4-7-4Z" fill="#14212d"/>
+        <circle cx="16" cy="16" r="3" fill="#6ed4c8"/>
+    </svg>
+    <strong>Rivet <span>Studio</span></strong>
+    <span class="divider"></span><span id="project" class="elide"></span>
+    <div class="grow"></div>
+    <button id="undo" class="icon" title="Undo (Ctrl Z)" aria-label="Undo">↶</button>
+    <button id="redo" class="icon" title="Redo (Ctrl Shift Z)" aria-label="Redo">↷</button>
+    <span class="divider"></span>
+    <button id="image" title="Save this view as PNG">PNG</button>
+    <button id="obj" title="Save visible bodies at actual positions">OBJ</button>
+    <button id="save" class="primary" title="Save the full model with edited poses">Save .riv</button>
+</header>
+<nav>
+    <button id="toggleTree" aria-controls="treePanel" aria-expanded="false">Bodies</button>
+    <button id="toggleDetails" aria-controls="inspector" aria-expanded="false">Inspector</button>
+</nav>
+<main>
+    <aside id="treePanel">
+        <section>
+            <div class="row"><h2>Assembly</h2><span id="count" class="tag"></span></div>
+            <input id="filter" type="search" placeholder="Find an instance or part" aria-label="Filter bodies">
+            <div id="tree"></div>
+            <div class="row">
+                <button id="solo">Isolate</button>
+                <button id="show">Show all</button>
+            </div>
+        </section>
+        <section>
+            <h2>Envelope</h2>
+            <dl id="envelope"></dl>
+        </section>
+        <section id="parameterPanel">
+            <details open><summary>Inputs</summary><dl id="parameters"></dl></details>
+        </section>
+    </aside>
+    <article>
+        <div id="stage">
+            <canvas id="model" tabindex="0" aria-label="Orbit by dragging. Shift drag to pan. Scroll to zoom. Select a body by clicking it."></canvas>
+            <div id="toolbar">
+                <div class="group" id="views">
+                    <button data-view="iso">Iso</button>
+                    <button data-view="top">Top</button>
+                    <button data-view="front">Front</button>
+                    <button data-view="right">Right</button>
+                    <button id="fit" title="Fit visible bodies (F)">Fit</button>
+                </div>
+                <div class="group">
+                    <button id="grid" aria-pressed="true">Grid</button>
+                    <button id="markers" aria-pressed="false">Datums</button>
+                </div>
+            </div>
+            <div id="notice" role="status" hidden></div>
+        </div>
+        <div id="motion">
+            <button id="play" title="Animate selected motor">Play</button>
+            <select id="motor" aria-label="Select motor"></select>
+            <input type="range" id="position" aria-label="Motor angle">
+            <input type="number" step="0.001" id="degrees" aria-label="Motor angle in degrees"><span>°</span>
+        </div>
+    </article>
+    <aside id="inspector">
+        <section>
+            <h2>Display</h2>
+            <label for="explode">Explode Z <output id="spread"></output></label>
+            <input id="explode" type="range" min="0" max="100" value="0">
+            <label for="cut">Cut height <output id="level"></output></label>
+            <input id="cut" type="range" min="0" max="100" step="0.1" value="100">
+            <button id="whole" class="wide">Restore solid view</button>
+        </section>
+        <section id="empty">
+            <h2>Inspector</h2>
+            <p>Select a body to inspect geometry and edit its placement.</p>
+        </section>
+        <section id="selection" hidden>
+            <div class="row"><h2>Selection</h2><button id="clear" title="Clear selection" aria-label="Clear selection">×</button></div>
+            <h3 id="name"></h3>
+            <dl id="properties"></dl>
+        </section>
+        <section id="placement" hidden>
+            <h2 id="editTitle">Placement</h2>
+            <p id="relation"></p>
+            <div id="fields"></div>
+            <dl id="pose"></dl>
+        </section>
+        <section>
+            <h2>Measure datums</h2>
+            <select id="pointA" aria-label="First datum"></select>
+            <select id="pointB" aria-label="Second datum"></select>
+            <dl id="delta"></dl>
+        </section>
+    </aside>
+</main>
+<footer>
+    <span id="status"></span>
+    <div class="grow"></div>
+    <span class="hint">Drag to orbit · Shift drag to pan · Scroll to zoom · F to fit</span>
+    <span class="divider"></span>
+    <button id="reset">Reset edits</button>
+</footer>
+<script id="data" type="application/json">@SCENE@</script>
+<script id="draft" type="application/octet-stream">@SOURCE@</script>
+<script>@SCRIPTS@</script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+namespace rivet
+
+test "scene exports one mesh and three independent joint records" {
+    let source = machine()
+    let m = parse_model(source, ["time=60"])
+    let job = request(["scene", "in", "out", "time=60"])
+    assert job.problem == "" && job.output == "out"
+    let out = produce(job, m)
+    assert out.problem == "" && out.text == produce(job, m).text
+    assert out.text.contains("\"name\":\"time\",\"value\":60000")
+    assert out.text.contains("\"drive\":[0,-3,2]")
+    assert out.text.contains("\"mate\":[0,2,1,-15000]")
+    assert out.text.contains("\"pose\":[10000,5000,1000,150000]")
+    assert out.text.split("\"vertices\":").len() == 2
+    assert out.text.split("\"reference\":").len() == 4
+    assert !out.text.contains("point 0")
+}
+
+test "single components get an identity frame and no source disclosure" {
+    let source = "require 1 > 0 </script>private\n${peg_source()}"
+    let m = parse_model(source, [])
+    let out = produce(request(["scene", "a", "out"]), m)
+    assert out.problem == "" && !out.text.contains("private") && !out.text.contains("<")
+    assert out.text.contains("\"pose\":[0,0,0,0]")
+    assert out.text.contains("\"vertices\":[[0,0,0],[3000,0,0],[0,4000,0]")
+    assert out.text.contains("\"bounds\":[0,3]")
+    assert out.text.contains("\"drive\":null")
+    assert out.text.contains("\"mate\":null")
+}
+
+test "scenes require a single solid or a placed assembly" {
+    assert produce(request(["scene", "in", "out"]), pair_model()).problem.contains("place")
+    assert request(["scene", "in", "out", "--part=wheel"]).problem != ""
+    assert request(["scene", "in"]).problem != ""
+}

@@ -1,0 +1,99 @@
+namespace rivet
+
+fn json_pose(p: Pose) -> str {
+    "[${p.origin.x},${p.origin.y},${p.origin.z},${p.angle}]"
+}
+
+fn json_vertices(mesh: Mesh) -> str {
+    let text = "["
+    for i: u64 in 0..mesh.vertices.len() {
+        let v = mesh.vertices[i]
+        if i > 0 { text.push(",") }
+        text.push("[${v.x},${v.y},${v.z}]")
+    }
+    text.push("]")
+    text
+}
+
+fn json_faces(mesh: Mesh) -> str {
+    let text = "["
+    for i: u64 in 0..mesh.faces.len() {
+        let f = mesh.faces[i]
+        if i > 0 { text.push(",") }
+        text.push("[${f.a},${f.b},${f.c}]")
+    }
+    text.push("]")
+    text
+}
+
+fn json_part(p: Part) -> str {
+    let text = "{\"name\":\"${p.name}\",\"line\":${p.line},\"height\":${p.height}"
+    text.push(",\"volume_mm3\":${half_units(p.shape.twice_area * p.height, 9)}")
+    text.push(",\"teeth\":${p.gear.teeth},\"bounds\":[")
+    for i: u64 in 0..p.shape.bounds.len() {
+        if i > 0 { text.push(",") }
+        text.push("${p.shape.bounds[i]}")
+    }
+    text.push("],\"datums\":[")
+    for i: u64 in 0..p.datums.len() {
+        let d = p.datums[i]
+        if i > 0 { text.push(",") }
+        text.push("{\"name\":\"${d.name}\",\"pose\":${json_pose(d.pose)}}")
+    }
+    text.push("],\"vertices\":${json_vertices(p.mesh)},\"faces\":${json_faces(p.mesh)}}")
+    text
+}
+
+fn json_instance(item: Instance) -> str {
+    let d = item.drive
+    let j = item.joint
+    let mate_data = if j.linked { "[${j.parent},${j.remote},${j.local},${j.offset}]" } else { "null" }
+    let input = if d.active { "[${d.motor},${d.numerator},${d.denominator}]" } else { "null" }
+    let text = "{\"name\":\"${item.name}\",\"line\":${item.line},\"part\":${item.part}"
+    text.push(",\"pose\":${json_pose(item.pose)},\"reference\":${json_pose(item.reference)}")
+    text.push(",\"drive\":$input,\"mate\":$mate_data}")
+    text
+}
+
+fn scene(model: Model) -> Output {
+    if model.instances.len() == 0 && model.parts.len() != 1 {
+        return Output { problem: "place instances before exporting a multi-part scene" }
+    }
+    let text = "{\"format\":\"rivet-1\",\"units\":[\"um\",\"mdeg\"],\"parameters\":["
+    for i: u64 in 0..model.params.inputs.len() {
+        let p = model.params.inputs[i]
+        if i > 0 { text.push(",") }
+        text.push("{\"name\":\"${p.name}\",\"value\":${p.value},\"line\":${p.line}}")
+    }
+    text.push("],\"motors\":[")
+    for i: u64 in 0..model.motors.len() {
+        let m = model.motors[i]
+        if i > 0 { text.push(",") }
+        text.push("{\"name\":\"${m.name}\",\"value\":${m.value},\"line\":${m.line},\"low\":${m.low},\"high\":${m.high}}")
+    }
+    text.push("],\"parts\":[")
+    for i: u64 in 0..model.parts.len() {
+        if i > 0 { text.push(",") }
+        text.push(json_part(model.parts[i]))
+    }
+    text.push("],\"instances\":[")
+    if model.instances.len() == 0 {
+        let local = Instance {
+            name: model.parts[0].name.clone(), line: 0, part: 0, reference: Pose {}, pose: Pose {}, mesh: Mesh {}
+        }
+        text.push(json_instance(local))
+    }
+    for i: u64 in 0..model.instances.len() {
+        if i > 0 { text.push(",") }
+        text.push(json_instance(model.instances[i]))
+    }
+    text.push("],\"contacts\":[")
+    let hits = contacts(model)
+    for i: u64 in 0..hits.len() {
+        if i > 0 { text.push(",") }
+        let h = hits[i]
+        text.push("[${h.first},${h.second},\"${contact_name(h.kind)}\",${h.depth}]")
+    }
+    text.push("]}\n")
+    Output { text: text }
+}

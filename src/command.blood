@@ -7,6 +7,8 @@ fn report_command(cmd: str) -> bool {
         || cmd == "bom" || cmd == "check" || cmd == "placements" || cmd == "mesh" || cmd == "gears"
 }
 
+fn file_command(cmd: str) -> bool { cmd == "plate" || cmd == "scene" || part_writer(cmd) }
+
 fn local_selector(cmd: str) -> bool { part_writer(cmd) || cmd == "section" }
 
 fn mesh_writer(cmd: str) -> bool { cmd == "obj" || cmd == "stl" }
@@ -26,6 +28,7 @@ fn part_output(cmd: str, part: Part, params: Parameters) -> Output {
 
 fn produce(job: Request, model: Model) -> Output {
     if model.problem != "" { return Output { problem: model.problem.clone() } }
+    if job.command == "scene" { return scene(model) }
     if job.command == "gears" { return gear_schedule(model) }
     if job.command == "mesh" { return evaluate_pair(model, job.target, job.instance) }
     if job.command == "gap" { return gap(model, job.target, job.instance) }

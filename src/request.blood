@@ -45,7 +45,7 @@ fn request(args: Vec<str>) -> Request {
         job.axis = args[2].clone()
         job.offset = args[3].clone()
         start = 4
-    } else if part_writer(job.command) || job.command == "plate" {
+    } else if file_command(job.command) {
         if args.len() < 3 || args[2] == "" || args[2].starts_with("--") {
             return Request { problem: "missing output file" }
         }

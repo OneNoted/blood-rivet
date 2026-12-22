@@ -35,3 +35,22 @@ test "require two distinct bodies and a nonnegative dimension" {
     assert produce(request(["gauge", "in", "spin", "12", "tip", "lost", "1"]), m).problem.contains("unknown instance")
     assert produce(request(["gauge", "in", "spin", "12", "tip", "fence", "-1"]), m).problem.contains("nonnegative")
 }
+
+test "embed a measured pair with an unrelated datum trail for later review" {
+    let source = gauge_source()
+    let job = request(["scene", "in", "out", "--gauge=tip:fence:reserve+0.001", "--trail=spin:4:hub:tip"])
+    let output = produce(job, parse_model(source, []))
+    assert output.problem == "" && job.problem == "" && output.status == 0u8
+    assert output.text.contains("\"gauge\":{\"first\":1,\"second\":2,\"minimum\":2001,\"closest\":2,\"failures\":1")
+    assert output.text.contains("[2000.000000,true,\"apart\",-6000.000000,")
+    assert output.text.contains("\"affected\":0")
+}
+
+test "reject missing and duplicate gauge controls" {
+    let t = "--trail=spin:4:hub:tip"
+    let g = "--gauge=tip:fence:1"
+    assert request(["view", "in", "out", g]).problem.contains("trail")
+    assert request(["view", "in", "out", t, g, g]).problem != ""
+    assert request(["scene", "in", "out", t, "--gauge=a:b"]).problem != ""
+    assert request(["check", "in", g]).problem != ""
+}

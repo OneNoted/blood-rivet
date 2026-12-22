@@ -221,6 +221,7 @@ class Viewport {
         ctx.save();
         ctx.scale(r, r);
         drawTrail(ctx, this, assembly);
+        if (assembly.scene.trail?.gauge) drawGauge(ctx, this, assembly);
         drawOverlay(ctx, w, h, camera, visible, this.markers, this.selected);
         ctx.restore();
     }

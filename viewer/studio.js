@@ -230,6 +230,7 @@ function measure() {
 }
 
 function update() {
+    updateGauge();
     if (scene.trail) {
         const t = scene.trail;
         const body = doc.bodies[t.instance];
@@ -443,6 +444,7 @@ function initialize() {
         view.canvas.toBlob(blob => saveAs(slug + ".png", blob));
     };
     review();
+    setupGauge();
     setupMotor();
     setupCamera();
     chooseBody(-1);

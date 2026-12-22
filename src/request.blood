@@ -109,6 +109,9 @@ fn request(args: Vec<str>) -> Request {
             if count < 1 || count > 256 { return Request { problem: "expected 1 to 256 sets" } }
             job.run.sets = count.to_u64()
             sets_given = true
+        } else if arg.starts_with("--gauge=") {
+            let problem = read_probe(mut job, arg)
+            if problem != "" { return Request { problem: problem } }
         } else if arg.starts_with("--trail=") {
             let problem = read_trail(mut job, arg)
             if problem != "" { return Request { problem: problem } }
@@ -128,6 +131,7 @@ fn request(args: Vec<str>) -> Request {
             job.overrides.push(arg.clone())
         }
     }
+    if job.probe.first != "" && job.intervals == 0 { return Request { problem: "--gauge requires --trail" } }
     job
 }
 

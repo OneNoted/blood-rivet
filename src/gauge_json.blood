@@ -1,0 +1,33 @@
+namespace rivet
+
+fn read_probe(mut job: Request, token: str) -> str {
+    if (job.command != "view" && job.command != "scene") || job.probe.first != "" {
+        return "duplicate or misplaced --gauge option"
+    }
+    let raw = token.split_once("=") ?? return "missing gauge"
+    let fields = raw.after.split(":")
+    if fields.len() != 3 || !identifier(fields[0]) || !identifier(fields[1]) || fields[2].len == 0 {
+        return "expected --gauge=FIRST:SECOND:MIN_GAP"
+    }
+    job.probe = Probe { first: fields[0].clone(), second: fields[1].clone(), minimum: fields[2].clone() }
+    ""
+}
+
+fn json_witness(p: Vector) -> str {
+    "${six_places(p.x)},${six_places(p.y)},${six_places(p.z)}"
+}
+
+fn gauge_json(plan: Clearance) -> str {
+    if plan.values.len() == 0 { return "" }
+    let text = ",\"gauge\":{\"first\":${plan.first},\"second\":${plan.second},\"minimum\":${plan.minimum}"
+    text.push(",\"closest\":${plan.closest},\"failures\":${plan.failures},\"values\":[")
+    for i: u64 in 0..plan.values.len() {
+        let g = plan.values[i]
+        let failed = if g.failed { "true" } else { "false" }
+        if i > 0 { text.push(",") }
+        text.push("[${six_places(measured2(g).sqrt())},$failed,\"${contact_name(g.kind)}\",")
+        text.push("${json_witness(g.a)},${json_witness(g.b)}]")
+    }
+    text.push("]}")
+    text
+}

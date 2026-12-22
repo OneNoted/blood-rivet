@@ -52,7 +52,7 @@ fn studio(source: str, model: Model, job: Request) -> Output needs { std.sys.Fs 
     let template = std.sys.Fs.read_text("viewer/frame.html")?
     let style = std.sys.Fs.read_text("viewer/style.css")?
     let scripts: str = ""
-    for unit in ["model", "render", "overlay", "studio", "controls"] {
+    for unit in ["model", "render", "overlay", "gauge", "studio", "controls"] {
         let script = std.sys.Fs.read_text("viewer/$unit.js")?
         scripts.push(script)
         scripts.push("\n")

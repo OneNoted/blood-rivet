@@ -22,6 +22,18 @@
             assert(el("treePanel").classList.contains("open"), "narrow body menu");
         }
         if (scene.instances.some(item => item.constraint)) {
+            assert(el("gaugeCurrent").textContent === "Between samples", "stale gap at an unsampled input");
+            el("gaugeLow").click();
+            assert(el("gaugeCurrent").textContent === "4.000 mm · Fail", "clearance limit");
+            assert(gaugeSample(view, doc) === 0, "missing connector");
+            el("gaugeBad").click();
+            assert(doc.state.motors[0] === 360000, "seek next failure");
+            el("gaugeBad").click();
+            assert(doc.state.motors[0] === 0, "wrap failure navigation");
+            el("explode").value = 10;
+            el("explode").oninput();
+            assert(el("gaugeReport").hidden && gaugeSample(view, doc) === -1, "stale exploded measurement");
+            el("whole").click();
             const carriage = scene.instances.findIndex(item => item.constraint?.kind === "slider");
             treeItems[carriage].click();
             assert(el("fields").childElementCount === 0, "could edit solved carriage");
@@ -30,6 +42,7 @@
             el("position").oninput();
             el("position").onchange();
             assert(el("pose").textContent.includes("54.000 mm"), "missing stroke update");
+            assert(el("gaugeCurrent").textContent === "40.000 mm · Pass", "full retraction");
         } else if (scene.trail) {
             view.draw(doc);
             const first = view.samples[0];
@@ -68,6 +81,7 @@
         field.onchange();
         assert(doc.bodies[0].pose[0] === 22123, "editing");
         if (scene.trail) assert(el("trail").disabled, "stale track still enabled");
+        if (scene.trail?.gauge) assert(el("gaugeReport").hidden, "stale gauge after edit");
         el("undo").click();
         assert(doc.bodies[0].pose[0] === before, "undo edit");
         el("redo").click();

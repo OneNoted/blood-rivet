@@ -204,3 +204,11 @@ nav { display: none }
     pointer-events: none;
 }
 @media (max-width: 500px) { #clock { top: 96px; left: 10px } }
+#gauge h2 { margin-bottom: 8px }
+#pair { color: #e4eff4; font-weight: 600 }
+#required { color: #ffca72; font: 12px/1.7 var(--mono) }
+#gaugePlot { cursor: pointer; display: block; width: 100%; height: 66px; margin: 8px 0; background: #101b24; border-radius: 4px }
+#gaugeCurrent { color: var(--accent); font: 13px/1.5 var(--mono) }
+#gauge .alarm { color: #ffac97 }
+#gauge .row { margin-top: 10px }
+#gauge .row button { padding: 6px 8px; font-size: 12px; flex: 1 }

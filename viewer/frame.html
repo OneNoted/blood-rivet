@@ -30,6 +30,23 @@
 </nav>
 <main>
     <aside id="treePanel">
+        <section id="gauge" hidden>
+            <h2>Clearance</h2>
+            <p id="pair"></p>
+            <p id="required"></p>
+            <p id="gaugeInactive" hidden>Restore both parts, the full view and original placements to review clearance.</p>
+            <div id="gaugeReport">
+                <svg id="gaugePlot" viewBox="0 0 200 66" preserveAspectRatio="none" fill="none" stroke-width="1.5" role="img" aria-label="Measured gap and required clearance over the sampled motion">
+                    <path id="gaugeLimit" stroke="#ffca72" stroke-dasharray="3 2"/>
+                    <path id="gaugePath" stroke="#70d7c6"/>
+                    <path id="gaugeFailures" stroke-linecap="round" stroke-width="4" stroke="#ff977f"/>
+                    <path id="gaugeCursor" d="M0 0V66" stroke="#f4ffff"/>
+                </svg>
+                <p id="gaugeCurrent"></p>
+                <p id="gaugeSummary"></p>
+                <div class="row"><button id="gaugeLow">Closest</button><button id="gaugeBad">Next failure</button></div>
+            </div>
+        </section>
         <section>
             <div class="row"><h2>Assembly</h2><span id="count" class="tag"></span></div>
             <input id="filter" type="search" placeholder="Find an instance or part" aria-label="Filter bodies">

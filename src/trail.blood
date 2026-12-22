@@ -58,7 +58,7 @@ fn track_csv(trail: Trail, unit: str) -> str {
     text
 }
 
-fn trail_json(trail: Trail) -> str {
+fn trail_json(trail: Trail, plan: Clearance) -> str {
     let text = "{\"motor\":${trail.motor},\"instance\":${trail.instance},\"datum\":${trail.datum},\"samples\":["
     for i: u64 in 0..trail.samples.len() {
         let sample = trail.samples[i]
@@ -68,6 +68,6 @@ fn trail_json(trail: Trail) -> str {
     }
     let a = trail.box.low
     let b = trail.box.high
-    text.push("],\"box\":[[${a.x},${a.y},${a.z}],[${b.x},${b.y},${b.z}]],${review_json(trail.review)}}")
+    text.push("],\"box\":[[${a.x},${a.y},${a.z}],[${b.x},${b.y},${b.z}]],${review_json(trail.review)}${gauge_json(plan)}}")
     text
 }

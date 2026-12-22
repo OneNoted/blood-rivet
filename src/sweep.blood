@@ -18,7 +18,8 @@ fn sample_motion(job: Request, base: Model) -> Output {
         if out.problem != "" { return out }
     }
     let plan = Clearance {}
-    if gauge {
+    let measure = gauge || (embedded && job.probe.first != "")
+    if measure {
         plan = clearance_plan(base, job.probe)
         if plan.problem != "" { return Output { problem: plan.problem.clone() } }
         out.text = "frame,${input_column(motor.unit)},first,second,contact,required_mm,gap_mm,result"
@@ -48,9 +49,11 @@ fn sample_motion(job: Request, base: Model) -> Output {
         model.motors[axis].value = value
         let error = solve_pose(mut model)
         if error != "" { return Output { problem: "frame $i at ${mm(value)} ${input_name(motor.unit)}: $error" } }
-        if gauge {
+        if measure {
             let issue = probe_frame(mut plan, model)
             if issue != "" { return Output { problem: "frame $i: $issue" } }
+        }
+        if gauge {
             write_measurement(mut out, job.probe, plan, i, value)
         } else if chart {
             observe(mut cycle, value, constrained_pose(model, target))
@@ -69,6 +72,6 @@ fn sample_motion(job: Request, base: Model) -> Output {
         }
     }
     if chart { return diagram(cycle, motor, base.instances[target], base.design) }
-    if track { out.text = if embedded { trail_json(trail) } else { track_csv(trail, motor.unit) } }
+    if track { out.text = if embedded { trail_json(trail, plan) } else { track_csv(trail, motor.unit) } }
     out
 }

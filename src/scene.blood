@@ -55,7 +55,7 @@ fn json_instance(item: Instance) -> str {
     text
 }
 
-fn scene(model: Model) -> Output {
+fn scene(model: Model, job: Request) -> Output {
     if model.instances.len() == 0 && model.parts.len() != 1 {
         return Output { problem: "place instances before exporting a multi-part scene" }
     }
@@ -94,6 +94,12 @@ fn scene(model: Model) -> Output {
         let h = hits[i]
         text.push("[${h.first},${h.second},\"${contact_name(h.kind)}\",${h.depth}]")
     }
-    text.push("]}\n")
+    text.push("]")
+    if job.intervals > 0 {
+        let trail = sample_motion(job, model)
+        if trail.problem != "" { return trail }
+        text.push(",\"trail\":${trail.text}")
+    }
+    text.push("}\n")
     Output { text: text }
 }

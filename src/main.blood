@@ -37,6 +37,7 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { std
     std.sys.Stdio.println("  placements INPUT.riv [NAME=VALUE ...]")
     std.sys.Stdio.println("  view INPUT.riv VIEW.html [NAME=VALUE ...]  (includes editable source)")
     std.sys.Stdio.println("  scene INPUT.riv OUTPUT.json [NAME=VALUE ...]")
+    std.sys.Stdio.println("    view and scene accept --trail=MOTOR:INTERVALS:INSTANCE:DATUM")
     std.sys.Stdio.println("  plate INPUT.riv SHEET.svg x|y OFFSET [NAME=VALUE ...]")
     std.sys.Stdio.println("  slice INPUT.riv x|y OFFSET [NAME=VALUE ...]")
     std.sys.Stdio.println("  section INPUT.riv x|y OFFSET [NAME=VALUE ...]")

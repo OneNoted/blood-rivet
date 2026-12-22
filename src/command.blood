@@ -28,7 +28,7 @@ fn part_output(cmd: str, part: Part, params: Parameters) -> Output {
 
 fn produce(job: Request, model: Model) -> Output {
     if model.problem != "" { return Output { problem: model.problem.clone() } }
-    if job.command == "scene" { return scene(model) }
+    if job.command == "scene" { return scene(model, job) }
     if job.command == "gears" { return gear_schedule(model) }
     if job.command == "mesh" { return evaluate_pair(model, job.target, job.instance) }
     if job.command == "gap" { return gap(model, job.target, job.instance) }
@@ -74,7 +74,7 @@ fn model_command(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails
     if job.problem != "" { std.sys.Stdio.eprintln(job.problem); return 2u8 }
     let source = std.sys.Fs.read_text(job.input)?
     let model = parse_model(source, job.overrides)
-    let out = if job.command == "view" { studio(source, model)? } else { produce(job, model) }
+    let out = if job.command == "view" { studio(source, model, job)? } else { produce(job, model) }
     if out.problem != "" {
         std.sys.Stdio.eprintln("${job.input}: ${out.problem}")
         return 2u8

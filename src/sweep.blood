@@ -7,7 +7,8 @@ fn sample_motion(job: Request, base: Model) -> Output {
     if job.intervals <= 0 || motor.high - motor.low < job.intervals {
         return Output { problem: "intervals exceed millidegree resolution" }
     }
-    let track = job.command == "track"
+    let track = job.command != "sweep"
+    let embedded = job.command == "view" || job.command == "scene"
     let out = Output { text: "frame,angle_deg,first,second,contact,z_span_mm" }
     let target: u64 = 0
     let datum: u64 = 0
@@ -17,8 +18,8 @@ fn sample_motion(job: Request, base: Model) -> Output {
         let datums = base.parts[base.instances[target].part].datums
         datum = datum_index(datums, job.datum)
         if datum == datums.len() { return Output { problem: "unknown datum ${job.target}.${job.datum}" } }
-        out.text = "frame,angle_deg,x_mm,y_mm,z_mm,orientation_deg"
     }
+    let trail = Trail { motor: axis, instance: target, datum: datum }
     let model = base.clone()
     let rows: u64 = 0
     for i: i64 in 0..job.intervals + 1 {
@@ -26,12 +27,10 @@ fn sample_motion(job: Request, base: Model) -> Output {
         model.motors[axis].value = value
         let error = solve_pose(mut model)
         if error != "" { return Output { problem: "frame $i at ${mm(value)} degrees: $error" } }
-        let prefix = "$i,${mm(value)},"
         if track {
-            let frame = world_datum(model, target, datum)
-            let p = frame.origin
-            out.text.push("\n${prefix}${mm(p.x)},${mm(p.y)},${mm(p.z)},${mm(frame.angle)}")
+            trace_frame(mut trail, model, value, embedded)
         } else {
+            let prefix = "$i,${mm(value)},"
             let hits = contacts(model)
             rows += hits.len()
             if rows > 50000 { return Output { problem: "sweep exceeds 50000 contact rows" } }
@@ -39,5 +38,6 @@ fn sample_motion(job: Request, base: Model) -> Output {
             for hit in hits { write_hit(mut out, model, hit, prefix) }
         }
     }
+    if track { out.text = if embedded { trail_json(trail) } else { track_csv(trail) } }
     out
 }

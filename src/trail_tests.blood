@@ -1,0 +1,32 @@
+namespace rivet
+
+test "embedded track samples include the whole swept bounds and retain the current pose" {
+    let model = parse_model(obstruction(), ["alpha=10"])
+    let job = request(["scene", "in", "out", "--trail=alpha:2:arm:end"])
+    assert job.problem == "" && job.overrides.len() == 0
+    let out = produce(job, model)
+    assert out.problem == ""
+    assert out.text.contains("\"trail\":{\"motor\":0,\"instance\":0,\"datum\":1")
+    assert out.text.contains("\"samples\":[[0,10000,0,0,0],[90000,0,10000,0,90000],[180000,-10000,0,0,180000]]")
+    assert out.text.contains("\"box\":[[-10000,-1000,0],[10000,10000,2000]]")
+    assert model.instances[0].pose.angle == 10000
+}
+
+test "reject misplaced and unresolved trail options before writing" {
+    for spec in ["--trail=x:0:y:z", "--trail=x:1:y", "--trail=x:1.5:y:z", "--trail=x:1:y:0"] {
+        assert request(["scene", "in", "out", spec]).problem != ""
+    }
+    let valid = "--trail=swing:40:tool:tip"
+    assert request(["obj", "in", "out", valid]).problem != ""
+    assert request(["view", "in", "out", valid, valid]).problem != ""
+    assert request(["view", "in", "out", valid]).intervals == 40
+    assert produce(request(["scene", "in", "out", valid]), stack()).problem.contains("motor")
+}
+
+test "travel reports the specific frame at which geometry leaves the workspace" {
+    let src = "${lever()}place link lever 0 990 0\nmotor time 0 0 180\ndrive link time 1 1"
+    let job = request(["scene", "in", "out", "--trail=time:2:link:tip"])
+    let out = produce(job, parse_model(src, []))
+    assert out.problem.contains("frame 1 at 90.000 degrees")
+    assert out.text == ""
+}

@@ -9,14 +9,14 @@ test "draft applies overrides at their declared lines without flattening dimensi
     assert draft.contains("motor alpha -22.250 -45 45\n")
     let reopened = parse_model(draft, [])
     assert reopened.problem == ""
-    assert scene(reopened).text == scene(m).text
+    assert scene(reopened, Request {}).text == scene(m, Request {}).text
     assert draft_source(source, []) == source
 }
 
 test "model text remains inert across script and template boundaries" {
     let source = "require 1 == 1 </script>@STYLE@ & π\n${peg_source()}"
     let m = parse_model(source, [])
-    let out = bundle("@STYLE@|@SCENE@|@SOURCE@|@SCRIPTS@", "style", "scripts", source, m)
+    let out = bundle("@STYLE@|@SCENE@|@SOURCE@|@SCRIPTS@", "style", "scripts", source, m, Request {})
     assert out.problem == "" && out.text.starts_with("style|") && out.text.ends_with("|scripts")
     assert !out.text.contains("</script>") && !out.text.contains("@STYLE@")
     assert out.text.contains("cf80")
@@ -28,6 +28,6 @@ test "view uses fresh outputs and rejects incomplete assembly or templates" {
     assert job.problem == "" && job.output == "draft.html" && job.overrides.len() == 1
     assert request(["view", "in"]).problem != ""
     assert request(["view", "in", "out", "--part=x"]).problem != ""
-    assert bundle("missing", "style", "scripts", peg_source(), parse_model(peg_source(), [])).problem != ""
-    assert bundle("@STYLE@|@SCENE@|@SOURCE@|@SCRIPTS@", "style", "scripts", "", pair_model()).problem.contains("place")
+    assert bundle("missing", "style", "scripts", peg_source(), parse_model(peg_source(), []), Request {}).problem != ""
+    assert bundle("@STYLE@|@SCENE@|@SOURCE@|@SCRIPTS@", "style", "scripts", "", pair_model(), Request {}).problem.contains("place")
 }

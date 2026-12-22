@@ -1,0 +1,51 @@
+namespace rivet
+
+fn invert(mut mesh: Mesh, index: u64) {
+    let f = mesh.faces[index]
+    mesh.faces[index] = Face { a: f.a, b: f.c, c: f.b }
+}
+
+test "orientation repair is deterministic and idempotent on a scrambled box" {
+    let box = billet(Point { x: 7000, y: 12000, z: 3000 })
+    let original = stl(box).text
+    for i in [0u64, 1u64, 4u64, 8u64, 11u64] { invert(mut box, i) }
+    assert audit(box).problem != ""
+    let fixed = orient_mesh(box)
+    assert fixed.mesh.problem == "" && fixed.flips == 5
+    assert stl(fixed.mesh).text == original
+    let twice = orient_mesh(fixed.mesh)
+    assert twice.flips == 0 && stl(twice.mesh).text == original
+}
+
+test "select the outward winding per disconnected solid" {
+    let both = billet(Point { x: 5000, y: 5000, z: 5000 })
+    let small = billet(Point { x: 1000, y: 1000, z: 1000 })
+    for i: u64 in 0..small.vertices.len() { small.vertices[i].x += 9000 }
+    for i: u64 in 0..small.faces.len() { invert(mut small, i) }
+    append_mesh(mut both, small)
+    let repaired = orient_mesh(both)
+    assert repaired.flips == 12 && repaired.mesh.problem == ""
+    let shells = shell_measures(repaired.mesh, audit(repaired.mesh))
+    assert shells.len() == 2 && shells[0].volume6 > 0.0 && shells[1].volume6 > 0.0
+}
+
+test "do not invent missing triangles or choose among three incident faces" {
+    let box = billet(Point { x: 1000, y: 2000, z: 3000 })
+    let patch = Mesh { vertices: box.vertices.clone(), faces: [box.faces[0]] }
+    assert orient_mesh(patch).mesh.problem.contains("open edge")
+    box.faces.push(box.faces[0])
+    assert orient_mesh(box).mesh.problem.contains("two faces")
+    let flat = Mesh { vertices: [xy(0, 0), xy(1, 0), xy(0, 1), xy(1, 1)] }
+    add_tet(mut flat, 0, 1, 2, 3)
+    assert orient_mesh(flat).mesh.problem.contains("volume")
+}
+
+test "signed volume accumulation covers a full workspace cube" {
+    let m = billet(Point { x: 1, y: 1, z: 1 })
+    for i: u64 in 0..m.vertices.len() {
+        let v = m.vertices[i]
+        m.vertices[i] = Point { x: 2 * LIMIT * v.x - LIMIT, y: 2 * LIMIT * v.y - LIMIT, z: 2 * LIMIT * v.z - LIMIT }
+    }
+    let shells = shell_measures(m, audit(m))
+    assert shells[0].volume6 == 48000000000000000000.0
+}

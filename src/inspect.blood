@@ -1,5 +1,17 @@
 namespace rivet
 
+copy struct VolumeSum { billions: i64 = 0, units: i64 = 0 }
+
+fn add_volume(mut sum: VolumeSum, product: i64) {
+    sum.billions += product / 1000000000
+    sum.units += product % 1000000000
+}
+
+fn volume_value(sum: VolumeSum) -> f64 {
+    let high = sum.billions + sum.units / 1000000000
+    high.to_f64() * 1000000000.0 + (sum.units % 1000000000).to_f64()
+}
+
 copy struct Shell {
     anchor: Point = Point {},
     faces: u64 = 0,
@@ -9,7 +21,11 @@ copy struct Shell {
 
 fn shell_measures(mesh: Mesh, top: Topology) -> Vec<Shell> {
     let list: Vec<Shell> = []
-    for i: u64 in 0..top.shells { list.push(Shell {}) }
+    let sums: Vec<VolumeSum> = []
+    for i: u64 in 0..top.shells {
+        list.push(Shell {})
+        sums.push(VolumeSum {})
+    }
     for f in mesh.faces {
         let index = top.component[f.a]
         let n = normal(mesh, f)
@@ -18,8 +34,13 @@ fn shell_measures(mesh: Mesh, top: Topology) -> Vec<Shell> {
         let p = difference(a, list[index].anchor)
         list[index].faces += 1
         list[index].area += magnitude(n)
-        list[index].volume6 += p.x.to_f64() * n.x.to_f64() + p.y.to_f64() * n.y.to_f64() + p.z.to_f64() * n.z.to_f64()
+        let sum = sums[index]
+        add_volume(mut sum, p.x * n.x)
+        add_volume(mut sum, p.y * n.y)
+        add_volume(mut sum, p.z * n.z)
+        sums[index] = sum
     }
+    for i: u64 in 0..top.shells { list[i].volume6 = volume_value(sums[i]) }
     list
 }
 

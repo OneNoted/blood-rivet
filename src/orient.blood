@@ -1,0 +1,117 @@
+namespace rivet
+
+copy struct Neighbor {
+    index: u64 = 0,
+    paired: bool = false,
+    reverse: bool = false
+}
+
+struct Orientation {
+    mesh: Mesh = Mesh {},
+    flips: u64 = 0
+}
+
+struct Network {
+    edges: Vec<Neighbor> = [],
+    problem: str = ""
+}
+
+fn network(mesh: Mesh) -> Network {
+    let n = mesh.vertices.len()
+    let edges: Vec<Neighbor> = []
+    let slots: Map<u64,u64> = Map.new()
+    for face in mesh.faces {
+        if face.a >= n || face.b >= n || face.c >= n { return Network { problem: "invalid face index" } }
+        let f = face
+        for k: u64 in 0..3 {
+            let forward = f.a < f.b
+            let key = if forward { n * f.a + f.b } else { n * f.b + f.a }
+            let at = edges.len()
+            let other = slots.get(key) ?? at
+            if other == at {
+                slots.insert(key, at)
+                edges.push(Neighbor { reverse: forward })
+            } else {
+                if edges[other].paired { return Network { problem: "more than two faces share an edge" } }
+                let clash = edges[other].reverse == forward
+                edges[other] = Neighbor { paired: true, index: at / 3, reverse: clash }
+                edges.push(Neighbor { paired: true, index: other / 3, reverse: clash })
+            }
+            f = next_corner(f)
+        }
+    }
+    for e in edges {
+        if !e.paired { return Network { problem: "open edge in mesh" } }
+    }
+    Network { edges: edges }
+}
+
+fn orient_neighbors(edges: Vec<Neighbor>, mut flip: Vec<bool>) -> str {
+    let seen: Vec<bool> = []
+    let count = edges.len() / 3
+    for i: u64 in 0..count {
+        flip.push(false)
+        seen.push(false)
+    }
+    for i: u64 in 0..count {
+        if seen[i] { continue }
+        let queue: Vec<u64> = [i]
+        let at: u64 = 0
+        seen[i] = true
+        while at < queue.len() {
+            let face = queue[at]
+            for k: u64 in 0..3 {
+                let edge = edges[3 * face + k]
+                let index = edge.index
+                let value = flip[face] != edge.reverse
+                if seen[index] {
+                    if flip[index] != value { return "inconsistent edge cycle on non-orientable shell" }
+                } else {
+                    seen[index] = true
+                    flip[index] = value
+                    queue.push(index)
+                }
+            }
+            at += 1
+        }
+    }
+    ""
+}
+
+fn reversed_face(f: Face) -> Face { Face { a: f.a, b: f.c, c: f.b } }
+
+fn orient_mesh(input: Mesh) -> Orientation {
+    if input.problem != "" { return Orientation { mesh: Mesh { problem: input.problem.clone() } } }
+    let links = network(input)
+    if links.problem != "" { return Orientation { mesh: Mesh { problem: links.problem.clone() } } }
+    let flip: Vec<bool> = []
+    let issue = orient_neighbors(links.edges, mut flip)
+    if issue != "" { return Orientation { mesh: Mesh { problem: issue } } }
+    let mesh = input.clone()
+    for i: u64 in 0..mesh.faces.len() {
+        if flip[i] { mesh.faces[i] = reversed_face(mesh.faces[i]) }
+    }
+    let top = audit(mesh)
+    if top.problem != "" { return Orientation { mesh: Mesh { problem: top.problem.clone() } } }
+    let measures = shell_measures(mesh, top)
+    let count: u64 = 0
+    for i: u64 in 0..mesh.faces.len() {
+        let f = mesh.faces[i]
+        let volume = measures[top.component[f.a]].volume6
+        if volume == 0.0 { return Orientation { mesh: Mesh { problem: "closed shell has zero volume" } } }
+        if volume < 0.0 { mesh.faces[i] = reversed_face(f) }
+        if flip[i] != (volume < 0.0) { count += 1 }
+    }
+    Orientation { mesh: mesh, flips: count }
+}
+
+fn orient_file(path: str, target: str) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
+    let bytes = std.sys.Fs.read(path)?
+    let data = load_stl(bytes.view_of())
+    let fixed = orient_mesh(data.mesh)
+    let code = save(target, stl(fixed.mesh))?
+    if code == 0u8 {
+        std.sys.Stdio.println("triangles=${fixed.mesh.faces.len()} flipped=${fixed.flips} normals=recomputed")
+    }
+    code
+}

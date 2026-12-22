@@ -1,0 +1,125 @@
+namespace rivet
+
+copy struct Reading { input: i64, position: i64, pressure: i64, error: i64 }
+
+struct Cycle {
+    points: Vec<Reading> = [],
+    bottom: u64 = 0,
+    top: u64 = 0,
+    pressure: u64 = 0,
+    error: u64 = 0,
+    tangent: u64 = 0
+}
+
+fn observe(mut cycle: Cycle, value: i64, sample: Solution) {
+    let point = Reading {
+        input: value, position: sample.travel,
+        pressure: rounded(sample.pressure * 1000.0),
+        error: rounded(sample.error_um * 1000000.0)
+    }
+    let i = cycle.points.len()
+    cycle.points.push(point)
+    if point.position < cycle.points[cycle.bottom].position { cycle.bottom = i }
+    if point.position > cycle.points[cycle.top].position { cycle.top = i }
+    if point.pressure > cycle.points[cycle.pressure].pressure { cycle.pressure = i }
+    if point.error > cycle.points[cycle.error].error { cycle.error = i }
+    if sample.tangent { cycle.tangent += 1 }
+}
+
+fn plot_y(top: i64, low: i64, high: i64, value: i64) -> i64 {
+    if low == high { return top + 27000 }
+    top + nearest_ratio((high - value) * 54000, high - low)
+}
+
+fn plot_x(motor: Motor, value: i64) -> i64 {
+    34000 + nearest_ratio((value - motor.low) * 160000, motor.high - motor.low)
+}
+
+fn plot_grid(motor: Motor, top: i64, low: i64, high: i64, stops: bool) -> str {
+    let text = "<rect x=\"34\" y=\"${mm(top)}\" width=\"160\" height=\"54\" fill=\"#f1f5f6\"/>\n"
+    let xparts = smaller(4, motor.high - motor.low)
+    for i: i64 in 0..xparts + 1 {
+        let v = motor.low + nearest_ratio((motor.high - motor.low) * i, xparts)
+        let x = plot_x(motor, v)
+        text.push(segment(x, top, 0, 54000, "grid"))
+        text.push(annotation(x, top + 59500, "middle", "small", mm(v)))
+    }
+    let yparts = smaller(4, high - low)
+    for i: i64 in 0..yparts + 1 {
+        let v = low + nearest_ratio((high - low) * i, larger(1, yparts))
+        let y = plot_y(top, low, high, v)
+        let style = if stops && (i == 0 || i == yparts) { "stop" } else { "grid" }
+        text.push(segment(34000, y, 160000, 0, style))
+        text.push(annotation(32000, y + 1000, "end", "small", mm(v)))
+    }
+    text
+}
+
+fn cycle_plot(motor: Motor, cycle: Cycle, rail: Rail, travel: bool) -> str {
+    let top: i64 = if travel { 42000 } else { 118000 }
+    let low: i64 = if travel { rail.low } else { 0 }
+    let peak = cycle.points[cycle.pressure].pressure
+    let high = if travel { rail.high } else { larger(5000, (peak + 4999) / 5000 * 5000) }
+    let ink = if travel { "#006c73" } else { "#b35127" }
+    let title = if travel { "01   GUIDE POSITION (mm)" } else { "02   PRESSURE ANGLE (degrees)" }
+    let text = annotation(13000, top - 8500, "start", "label", title)
+    text.push(annotation(194000, top - 8500, "end", "small", "Input (${input_name(motor.unit)})"))
+    text.push(plot_grid(motor, top, low, high, travel))
+    text.push("<path fill=\"none\" stroke=\"$ink\" stroke-width=\".6\" stroke-linejoin=\"round\" d=\"")
+    let marks: str = ""
+    for i: u64 in 0..cycle.points.len() {
+        let p = cycle.points[i]
+        let value = if travel { p.position } else { p.pressure }
+        let x = mm(plot_x(motor, p.input))
+        let y = mm(plot_y(top, low, high, value))
+        text.push(if i == 0 { "M" } else { "L" })
+        text.push("$x $y")
+        if (travel && (i == cycle.bottom || i == cycle.top)) || (!travel && i == cycle.pressure) {
+            marks.push("<circle cx=\"$x\" cy=\"$y\" r=\"1.35\" fill=\"$ink\" stroke=\"white\" stroke-width=\".25\"/>\n")
+        }
+    }
+    text.push("\"/>\n$marks")
+    text
+}
+
+fn metric(y: i64, label: str, value: str, where: str) -> str {
+    let out = annotation(208000, y, "start", "label", label)
+    out.push(annotation(208000, y + 6700, "start", "value", value))
+    if where != "" { out.push(annotation(285000, y + 6700, "end", "small", where)) }
+    out
+}
+
+fn diagram(cycle: Cycle, motor: Motor, item: Instance, design: str) -> Output {
+    let rail = item.closure.rail
+    let text = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"297mm\" height=\"210mm\" viewBox=\"0 0 297 210\">\n"
+    text.push("<title>Stroke of ${item.name}</title><style>text{font-family:DejaVu Sans,sans-serif;fill:#162e3e;font-size:3px}")
+    text.push(".small,.value{font-family:DejaVu Sans Mono,monospace}.small{font-size:2.7px}.value{font-size:3.5px}")
+    text.push(".title{font-size:5.5px;font-weight:bold}.label{letter-spacing:.3px;font-weight:bold;fill:#125f70;font-size:2.8px}")
+    text.push(".grid{stroke:#aec0c7;stroke-width:.2}.stop{stroke:#bc5133;stroke-dasharray:1.75 1;stroke-width:.3}</style>\n")
+    text.push("<rect width=\"297\" height=\"210\" fill=\"white\"/><path stroke=\"#183242\" stroke-width=\".35\" fill=\"none\" d=\"M8 8H289V202H8ZM8 23H289M203 8V186M8 186H289\"/>\n")
+    let title = if design == "" { "Slider" } else { design.clone() }
+    text.push(annotation(13000, 17500, "start", "title", title))
+    text.push(annotation(198000, 17100, "end", "small", item.name))
+    text.push(annotation(208000, 17100, "start", "label", "STROKE DIAGRAM"))
+    text.push(annotation(285000, 17100, "end", "small", "${cycle.points.len()} samples"))
+    text.push(cycle_plot(motor, cycle, rail, true))
+    text.push(cycle_plot(motor, cycle, rail, false))
+    let min = cycle.points[cycle.bottom]
+    let max = cycle.points[cycle.top]
+    let peak = cycle.points[cycle.pressure]
+    let residual = cycle.points[cycle.error]
+    let unit = motor.unit
+    text.push(metric(34000, "STROKE", "${mm(max.position - min.position)} mm", ""))
+    text.push(metric(53000, "MINIMUM", "${mm(min.position)} mm", "${mm(min.input)} $unit"))
+    text.push(metric(72000, "MAXIMUM", "${mm(max.position)} mm", "${mm(max.input)} $unit"))
+    text.push(metric(91000, "LOWER MARGIN", "${mm(min.position - rail.low)} mm", ""))
+    text.push(metric(110000, "UPPER MARGIN", "${mm(rail.high - max.position)} mm", ""))
+    text.push(metric(129000, "PEAK ANGLE", "${mm(peak.pressure)}°", "${mm(peak.input)} $unit"))
+    text.push(metric(148000, "PEAK RADIAL ERROR", "${fixed(residual.error, 6)} µm", "${mm(residual.input)} $unit"))
+    let branch = if rail.positive { "Forward" } else { "Backward" }
+    text.push(metric(167000, "BRANCH", branch, "${cycle.tangent} tangencies"))
+    text.push(annotation(13000, 195500, "start", "small", "Input   ${motor.name}   ${mm(motor.low)} to ${mm(motor.high)} $unit"))
+    text.push(annotation(285000, 195500, "end", "small", "Dashed lines mark stops. Extrema refer to sampled inputs only."))
+    text.push("</svg>\n")
+    Output { text: text }
+}

@@ -8,7 +8,8 @@ fn sample_motion(job: Request, base: Model) -> Output {
         return Output { problem: "intervals exceed input resolution" }
     }
     let stroke = job.command == "stroke"
-    let track = job.command != "sweep" && !stroke
+    let chart = job.command == "diagram"
+    let track = job.command != "sweep" && !stroke && !chart
     let embedded = job.command == "view" || job.command == "scene"
     let out = Output { text: "frame,${input_column(motor.unit)},first,second,contact,z_span_mm" }
     if stroke {
@@ -17,6 +18,13 @@ fn sample_motion(job: Request, base: Model) -> Output {
     }
     let target: u64 = 0
     let datum: u64 = 0
+    let cycle = Cycle {}
+    if chart {
+        target = instance_index(base, job.target)
+        if target == base.instances.len() || !(base.instances[target].closure.kind is Constraint.Slider) {
+            return Output { problem: "expected slider instance ${job.target}" }
+        }
+    }
     if track {
         target = instance_index(base, job.target)
         if target == base.instances.len() { return Output { problem: "unknown instance ${job.target}" } }
@@ -32,7 +40,9 @@ fn sample_motion(job: Request, base: Model) -> Output {
         model.motors[axis].value = value
         let error = solve_pose(mut model)
         if error != "" { return Output { problem: "frame $i at ${mm(value)} ${input_name(motor.unit)}: $error" } }
-        if stroke {
+        if chart {
+            observe(mut cycle, value, constrained_pose(model, target))
+        } else if stroke {
             write_stroke(mut out.text, model, i, value)
         } else if track {
             trace_frame(mut trail, model, value, embedded)
@@ -46,6 +56,7 @@ fn sample_motion(job: Request, base: Model) -> Output {
             for hit in hits { write_hit(mut out, model, hit, prefix) }
         }
     }
+    if chart { return diagram(cycle, motor, base.instances[target], base.design) }
     if track { out.text = if embedded { trail_json(trail) } else { track_csv(trail, motor.unit) } }
     out
 }

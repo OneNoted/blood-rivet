@@ -7,7 +7,7 @@ fn report_command(cmd: str) -> bool {
         || cmd == "bom" || cmd == "check" || cmd == "placements" || cmd == "mesh" || cmd == "gears" || cmd == "train"
 }
 
-fn file_command(cmd: str) -> bool { cmd == "map" || cmd == "sheet" || cmd == "view" || cmd == "plate" || cmd == "scene" || part_writer(cmd) }
+fn file_command(cmd: str) -> bool { cmd == "diagram" || cmd == "map" || cmd == "sheet" || cmd == "view" || cmd == "plate" || cmd == "scene" || part_writer(cmd) }
 
 fn local_selector(cmd: str) -> bool { part_writer(cmd) || cmd == "section" || cmd == "mass" }
 
@@ -49,7 +49,7 @@ fn produce(job: Request, model: Model) -> Output {
         if job.command == "plate" { return plate(model, job.axis == "x", offset.value) }
         return assembly_slice(model, job.axis, offset.value)
     }
-    if sampling(job.command) { return sample_motion(job, model) }
+    if job.command == "diagram" || sampling(job.command) { return sample_motion(job, model) }
     if job.command == "datums" { return datum_table(model) }
     if job.command == "clash" { return clashes(model) }
     if job.command == "placements" { return Output { text: placement_list(model) } }

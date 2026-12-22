@@ -69,7 +69,14 @@ fn request(args: Vec<str>) -> Request {
         }
         job.output = args[2].clone()
         start = 3
-        if job.command == "plate" {
+        if job.command == "diagram" {
+            if args.len() < 6 { return Request { problem: "expected diagram INPUT OUTPUT MOTOR INTERVALS SLIDER" } }
+            job.motor = args[3].clone()
+            job.intervals = interval_count(args[4])
+            if job.intervals == 0 { return Request { problem: "expected 1 to 720 whole intervals" } }
+            job.target = args[5].clone()
+            start = 6
+        } else if job.command == "plate" {
             if args.len() < 5 || (args[3] != "x" && args[3] != "y") {
                 return Request { problem: "expected plate INPUT SHEET x|y OFFSET" }
             }

@@ -1,5 +1,16 @@
 namespace rivet
 
+fn part_writer(cmd: str) -> bool {
+    cmd == "stl" || cmd == "cut" || cmd == "dxf"
+}
+
+fn part_output(cmd: str, part: Part) -> Output {
+    if cmd == "stl" { return stl(part.mesh) }
+    if cmd == "cut" { return cut_svg(part) }
+    if cmd == "dxf" { return dxf(part) }
+    Output { problem: "unknown format $cmd" }
+}
+
 fn model_command(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
     let input = args[1]
     let check = args[0] == "check"
@@ -13,7 +24,7 @@ fn model_command(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails
         return 2u8
     }
     if !check {
-        let code = save(args[2], stl(model.parts[0].mesh))?
+        let code = save(args[2], part_output(args[0], model.parts[0]))?
         if code != 0u8 { return code }
     }
     std.sys.Stdio.println(report(model))

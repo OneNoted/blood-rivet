@@ -1,0 +1,53 @@
+namespace rivet
+
+copy struct Shell {
+    anchor: Point = Point {},
+    faces: u64 = 0,
+    area: f64 = 0.0,
+    volume6: f64 = 0.0
+}
+
+fn shell_measures(mesh: Mesh, top: Topology) -> Vec<Shell> {
+    let list: Vec<Shell> = []
+    for i: u64 in 0..top.shells { list.push(Shell {}) }
+    for f in mesh.faces {
+        let index = top.component[f.a]
+        let n = normal(mesh, f)
+        let a = mesh.vertices[f.a]
+        if list[index].faces == 0 { list[index].anchor = a }
+        let p = difference(a, list[index].anchor)
+        list[index].faces += 1
+        list[index].area += magnitude(n)
+        list[index].volume6 += p.x.to_f64() * n.x.to_f64() + p.y.to_f64() * n.y.to_f64() + p.z.to_f64() * n.z.to_f64()
+    }
+    list
+}
+
+fn inspect(data: Soup) -> Output {
+    let mesh = data.mesh
+    let top = audit(mesh)
+    if top.problem != "" { return Output { problem: top.problem.clone() } }
+    let box = extent(mesh.vertices)
+    let out = Output { text: "format=${data.kind} vertices=${mesh.vertices.len()} triangles=${mesh.faces.len()}" }
+    out.text.push(" shells=${top.shells} handles=${top.handles}")
+    out.text.push("\nlow_mm=(${coordinates(box.low)}) high_mm=(${coordinates(box.high)})")
+    out.text.push("\nsnapped_vertices=${data.snapped} missing_normals=${data.missing} opposed_normals=${data.opposed}")
+    if data.opposed > 0 { out.status = 4u8 }
+    let index: u64 = 0
+    for shell in shell_measures(mesh, top) {
+        index += 1
+        let volume = shell.volume6 / 6000000000.0
+        let signed = if volume.abs() < 9000000000000.0 { six_places(volume) } else { "${rounded(volume)}" }
+        out.text.push("\nshell=$index triangles=${shell.faces} area_mm2=${six_places(shell.area / 2000000.0)} signed_mm3=$signed")
+        if volume <= 0.0 { out.status = 4u8 }
+    }
+    out
+}
+
+fn inspect_file(path: str) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
+    let text = std.sys.Fs.read_text(path)?
+    let out = inspect(ascii_stl(text))
+    if out.problem != "" { std.sys.Stdio.eprintln("$path: ${out.problem}"); return 2u8 }
+    std.sys.Stdio.println(out.text)
+    out.status
+}

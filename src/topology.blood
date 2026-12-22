@@ -1,6 +1,7 @@
 namespace rivet
 
 struct Topology {
+    component: Vec<u64> = [],
     edges: u64 = 0,
     shells: u64 = 0,
     handles: u64 = 0,
@@ -10,7 +11,7 @@ struct Topology {
 copy struct Star {
     first: u64 = 0,
     degree: u64 = 0,
-    seen: bool = false
+    shell: u64 = 0
 }
 
 struct Fans {
@@ -27,10 +28,10 @@ fn link_face(mut graph: Fans, a: u64, b: u64, c: u64) -> bool {
     true
 }
 
-fn trace_shell(mut graph: Fans, root: u64) -> str {
+fn trace_shell(mut graph: Fans, root: u64, number: u64) -> str {
     let n = graph.stars.len()
     let queue: Vec<u64> = [root]
-    graph.stars[root].seen = true
+    graph.stars[root].shell = number
     let at: u64 = 0
     while at < queue.len() {
         let v = queue[at]
@@ -39,8 +40,8 @@ fn trace_shell(mut graph: Fans, root: u64) -> str {
         let adjacent = star.first
         let traversed: u64 = 0
         loop {
-            if !graph.stars[adjacent].seen {
-                graph.stars[adjacent].seen = true
+            if graph.stars[adjacent].shell == 0 {
+                graph.stars[adjacent].shell = number
                 queue.push(adjacent)
             }
             adjacent = graph.links.get(n * v + adjacent) ?? return "open edge at vertex ${v + 1}"
@@ -71,8 +72,8 @@ fn audit(mesh: Mesh) -> Topology {
     }
     let shells: u64 = 0
     for i: u64 in 0..n {
-        if graph.stars[i].seen { continue }
-        let problem = trace_shell(mut graph, i)
+        if graph.stars[i].shell > 0 { continue }
+        let problem = trace_shell(mut graph, i, shells + 1)
         if problem != "" { return Topology { problem: problem } }
         shells += 1
     }
@@ -83,5 +84,7 @@ fn audit(mesh: Mesh) -> Topology {
     }
     let twice_genus = 2 * shells + edges - n - faces
     if twice_genus % 2 != 0 { return Topology { problem: "inconsistent Euler characteristic" } }
-    Topology { shells: shells, edges: edges, handles: twice_genus / 2 }
+    let component: Vec<u64> = []
+    for star in graph.stars { component.push(star.shell - 1) }
+    Topology { component: component, shells: shells, edges: edges, handles: twice_genus / 2 }
 }

@@ -1,0 +1,58 @@
+namespace rivet
+
+const FACET_LIMIT: u64 = 65536
+
+copy struct Vector { x: f64 = 0.0, y: f64 = 0.0, z: f64 = 0.0, valid: bool = true }
+
+struct Soup {
+    kind: str = "ascii",
+    mesh: Mesh = Mesh {},
+    index: Map<u64,u64> = Map.new(),
+    snapped: u64 = 0,
+    opposed: u64 = 0,
+    missing: u64 = 0
+}
+
+fn valid_vector(v: Vector) -> bool {
+    v.valid && v.x.is_finite() && v.y.is_finite() && v.z.is_finite()
+}
+
+fn location_key(p: Point) -> u64 {
+    let width = 2 * LIMIT + 1
+    let row = (p.x + LIMIT) * width + p.y + LIMIT
+    (row * width + p.z + LIMIT).to_u64()
+}
+
+fn weld(mut data: Soup, v: Vector) -> u64 {
+    if !valid_vector(v) || v.x.abs() > 1000.0 || v.y.abs() > 1000.0 || v.z.abs() > 1000.0 {
+        data.mesh.problem = "invalid or out-of-range vertex"
+        return 0
+    }
+    let p = Point { x: rounded(v.x * 1000.0), y: rounded(v.y * 1000.0), z: rounded(v.z * 1000.0) }
+    if v.x != p.x.to_f64() / 1000.0 || v.y != p.y.to_f64() / 1000.0 || v.z != p.z.to_f64() / 1000.0 {
+        data.snapped += 1
+    }
+    let key = location_key(p)
+    let n = data.mesh.vertices.len()
+    let found = data.index.get(key) ?? n
+    if found < n { return found }
+    data.index.insert(key, n)
+    data.mesh.vertices.push(p)
+    n
+}
+
+fn add_facet(mut data: Soup, f: Face, supplied: Vector) -> str {
+    if data.mesh.faces.len() >= FACET_LIMIT { return "mesh exceeds $FACET_LIMIT triangles" }
+    if !valid_vector(supplied) { return "invalid normal" }
+    let n = normal(data.mesh, f)
+    if n.x == 0 && n.y == 0 && n.z == 0 { return "triangle collapses on the micron grid" }
+    if supplied.x == 0.0 && supplied.y == 0.0 && supplied.z == 0.0 {
+        data.missing += 1
+    } else {
+        let alignment = (n.x.to_f64() * supplied.x + n.y.to_f64() * supplied.y + n.z.to_f64() * supplied.z)
+        if !alignment.is_finite() { return "normal exceeds numeric range" }
+        if alignment <= 0.0 { data.opposed += 1 }
+    }
+    data.mesh.faces.push(f)
+    ""
+}

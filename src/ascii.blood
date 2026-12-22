@@ -1,0 +1,75 @@
+namespace rivet
+
+copy enum Record { Header, FaceStart, Outer, VertexA, VertexB, VertexC, EndLoop, EndFacet }
+
+copy struct Reader {
+    state: Record = Record.Header,
+    normal_hint: Vector = Vector {},
+    pending: Face = Face { a: 0, b: 0, c: 0 }
+}
+
+fn read_vector(fields: Vec<str>, start: u64) -> Vector {
+    if fields.len() != start + 3 { return Vector { valid: false } }
+    let x = std.num.parse_f64(fields[start]) ?? return Vector { valid: false }
+    let y = std.num.parse_f64(fields[start + 1]) ?? return Vector { valid: false }
+    let z = std.num.parse_f64(fields[start + 2]) ?? return Vector { valid: false }
+    Vector { x: x, y: y, z: z }
+}
+
+fn ascii_record(mut reader: Reader, mut data: Soup, fields: Vec<str>) -> str {
+    let state = reader.state
+    let tag = fields[0]
+    if state is Record.Header {
+        if tag != "solid" { return "expected solid" }
+        reader.state = Record.FaceStart
+    } else if state is Record.FaceStart {
+        if tag == "endsolid" {
+            reader.state = Record.Header
+            return ""
+        }
+        if tag != "facet" || fields.len() != 5 || fields[1] != "normal" { return "expected facet normal or endsolid" }
+        reader.normal_hint = read_vector(fields, 2)
+        if !valid_vector(reader.normal_hint) { return "invalid facet normal" }
+        reader.state = Record.Outer
+    } else if state is Record.Outer {
+        if tag != "outer" || fields.len() != 2 || fields[1] != "loop" { return "expected outer loop" }
+        reader.state = Record.VertexA
+    } else if state is Record.EndLoop {
+        if tag != "endloop" || fields.len() != 1 { return "expected endloop" }
+        reader.state = Record.EndFacet
+    } else if state is Record.EndFacet {
+        if tag != "endfacet" || fields.len() != 1 { return "expected endfacet" }
+        reader.state = Record.FaceStart
+        return add_facet(mut data, reader.pending, reader.normal_hint)
+    } else {
+        if tag != "vertex" { return "expected vertex X Y Z" }
+        let vertex = weld(mut data, read_vector(fields, 1))
+        if data.mesh.problem != "" { return data.mesh.problem.clone() }
+        if state is Record.VertexA {
+            reader.pending.a = vertex
+            reader.state = Record.VertexB
+        } else if state is Record.VertexB {
+            reader.pending.b = vertex
+            reader.state = Record.VertexC
+        } else {
+            reader.pending.c = vertex
+            reader.state = Record.EndLoop
+        }
+    }
+    ""
+}
+
+fn ascii_stl(text: str) -> Soup {
+    let data = Soup {}
+    let reader = Reader {}
+    let line: u64 = 0
+    for raw in text.split("\n") {
+        line += 1
+        let fields = raw.split_whitespace()
+        if fields.len() == 0 { continue }
+        let problem = ascii_record(mut reader, mut data, fields)
+        if problem != "" { data.mesh.problem = "line $line: $problem"; return data }
+    }
+    if !(reader.state is Record.Header) { data.mesh.problem = "incomplete STL record at end of file" }
+    data
+}

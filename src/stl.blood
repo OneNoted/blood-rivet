@@ -1,6 +1,7 @@
 namespace rivet
 
 struct Output {
+    status: u8 = 0u8,
     text: str = "",
     problem: str = ""
 }

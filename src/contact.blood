@@ -1,0 +1,98 @@
+namespace rivet
+
+copy struct Patch { a: Point, b: Point, c: Point, box: Bounds }
+
+struct Footprint {
+    box: Bounds,
+    patches: Vec<Patch> = []
+}
+
+fn footprint(model: Model, item: Instance) -> Footprint {
+    let v = item.mesh.vertices
+    let shape = Footprint { box: extent(v) }
+    for f in model.parts[item.part].shape.cap {
+        let a = v[f.a]
+        let b = v[f.b]
+        let c = v[f.c]
+        let box = Bounds { low: a, high: a }
+        include_point(mut box, b)
+        include_point(mut box, c)
+        shape.patches.push(Patch { a: a, b: b, c: c, box: box })
+    }
+    shape
+}
+
+fn smaller(a: i64, b: i64) -> i64 { if a < b { a } else { b } }
+fn larger(a: i64, b: i64) -> i64 { if a > b { a } else { b } }
+
+fn separate(a: Bounds, b: Bounds) -> bool {
+    a.high.x < b.low.x || b.high.x < a.low.x || a.high.y < b.low.y || b.high.y < a.low.y
+}
+
+fn furthest(a: Point, b: Point, p: Patch) -> i64 {
+    larger(turn(a, b, p.a), larger(turn(a, b, p.b), turn(a, b, p.c)))
+}
+
+fn separation_margin(a: Patch, b: Patch) -> i64 {
+    let first = furthest(a.a, a.b, b)
+    if first < 0 { return first }
+    let second = furthest(a.b, a.c, b)
+    if second < 0 { return second }
+    smaller(smaller(first, second), furthest(a.c, a.a, b))
+}
+
+copy enum Contact { Apart, Touch, Face, Side, Overlap }
+
+fn contact(a: Footprint, b: Footprint, depth: i64) -> Contact {
+    if depth < 0 || separate(a.box, b.box) { return Contact.Apart }
+    let touch = false
+    for p in a.patches {
+        if separate(p.box, b.box) { continue }
+        for q in b.patches {
+            if separate(q.box, p.box) { continue }
+            let ab = separation_margin(p, q)
+            if ab < 0 { continue }
+            let ba = separation_margin(q, p)
+            if ba < 0 { continue }
+            if ab == 0 || ba == 0 { touch = true; continue }
+            if depth == 0 { return Contact.Face }
+            return Contact.Overlap
+        }
+    }
+    if touch && depth == 0 { return Contact.Touch }
+    if touch { return Contact.Side }
+    Contact.Apart
+}
+
+fn z_overlap(a: Bounds, b: Bounds) -> i64 {
+    smaller(a.high.z, b.high.z) - larger(a.low.z, b.low.z)
+}
+
+fn contact_name(c: Contact) -> str {
+    if c is Contact.Face { return "face" }
+    if c is Contact.Side { return "side" }
+    if c is Contact.Touch { return "touch" }
+    if c is Contact.Overlap { return "overlap" }
+    "apart"
+}
+
+fn clashes(model: Model) -> Output {
+    if model.instances.len() == 0 { return Output { problem: "clash requires placed instances" } }
+    let footprints: Vec<Footprint> = []
+    let out = Output { text: "first,second,contact,z_span_mm" }
+    for item in model.instances { footprints.push(footprint(model, item)) }
+    for i: u64 in 0..footprints.len() {
+        let a = footprints[i]
+        for j: u64 in i + 1..footprints.len() {
+            let b = footprints[j]
+            let depth = z_overlap(a.box, b.box)
+            let kind = contact(a, b, depth)
+            if kind is Contact.Apart { continue }
+            if kind is Contact.Overlap { out.status = 4u8 }
+            let x = model.instances[i].name
+            let y = model.instances[j].name
+            out.text.push("\n$x,$y,${contact_name(kind)},${mm(depth)}")
+        }
+    }
+    out
+}

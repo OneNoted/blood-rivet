@@ -7,9 +7,14 @@ fn sample_motion(job: Request, base: Model) -> Output {
     if job.intervals <= 0 || motor.high - motor.low < job.intervals {
         return Output { problem: "intervals exceed input resolution" }
     }
-    let track = job.command != "sweep"
+    let stroke = job.command == "stroke"
+    let track = job.command != "sweep" && !stroke
     let embedded = job.command == "view" || job.command == "scene"
     let out = Output { text: "frame,${input_column(motor.unit)},first,second,contact,z_span_mm" }
+    if stroke {
+        out = stroke_header(base, motor, job.intervals)
+        if out.problem != "" { return out }
+    }
     let target: u64 = 0
     let datum: u64 = 0
     if track {
@@ -27,7 +32,9 @@ fn sample_motion(job: Request, base: Model) -> Output {
         model.motors[axis].value = value
         let error = solve_pose(mut model)
         if error != "" { return Output { problem: "frame $i at ${mm(value)} ${input_name(motor.unit)}: $error" } }
-        if track {
+        if stroke {
+            write_stroke(mut out.text, model, i, value)
+        } else if track {
             trace_frame(mut trail, model, value, embedded)
             if trail.review.ranges.len() > 50000 { return Output { problem: "trail exceeds 50000 collision ranges" } }
         } else {

@@ -1,0 +1,186 @@
+param toothStock 3
+param plateStock 4
+param handStock 2
+param fit 0.25
+param trim 0.10
+param inputModule 1.25
+param returnModule 1.2
+param minuteTeeth 24
+param transferTeeth 72
+param returnTeeth 20
+param hourTeeth 80
+param arbor 3
+param tube 6
+let centers inputModule*(minuteTeeth+transferTeeth)/2
+let lowerZ 1
+let upperZ lowerZ+toothStock+fit
+let deck upperZ+toothStock+2
+let faceStock 2
+let shortZ deck+faceStock+1
+let longZ shortZ+handStock+1
+let rear -plateStock-1
+let axleFit arbor+fit
+let postHeight deck
+require returnModule*(returnTeeth+hourTeeth)/2 == centers Use equal distances for the two meshes
+require transferTeeth/minuteTeeth*hourTeeth/returnTeeth == 12 Preserve twelve hours per dial
+require tube > axleFit+1 Leave material in the sleeve
+require fit > 0 Clear the rotating shafts
+
+part bridge
+capsule -5 0 52 0 68 64
+bore 0 0 axleFit 32
+bore centers 0 arbor 32
+bore -60 0 2 20
+bore 0 60 2 20
+bore 0 -60 2 20
+slot -33 -30 -33 30 10 24
+slot 26 -39 26 39 9 24
+slot 60 20 80 20 8 24
+slot 60 -20 80 -20 8 24
+datum minute 0 0 plateStock+lowerZ
+datum intermediate centers 0 plateStock+lowerZ
+datum hour 0 0 plateStock+upperZ
+datum axle centers 0 -1
+datum west -60 0 plateStock
+datum north 0 60 plateStock
+datum south 0 -60 plateStock
+datum chapter 0 0 plateStock+deck
+extrude plateStock
+
+part standoff
+circle 0 0 4 24
+bore 0 0 2 20
+extrude postHeight
+
+part screw
+circle 0 0 2 20
+datum under 0 0 plateStock
+datum cap 0 0 plateStock+deck+faceStock
+extrude plateStock+deck+faceStock
+
+part head
+circle 0 0 3 24
+bore 0 0 1.4 6 30
+extrude 0.75
+
+part spindle
+circle 0 0 arbor 32
+extrude plateStock+deck
+
+part minuteWheel
+gear 0 0 inputModule minuteTeeth trim 4
+bore 0 0 arbor 32
+bolts 0 0 9 6 2 12
+datum stem 0 0 rear-lowerZ
+extrude toothStock
+
+part compoundWheel
+gear 0 0 inputModule transferTeeth trim 4 180/transferTeeth
+bore 0 0 axleFit 32
+bore 7 0 1.06 16
+bore -7 0 1.06 16
+windows 0 0 12 39 6 46 12 30
+datum pinion 0 0 toothStock+fit
+datum seat 0 0 toothStock
+datum left -7 0 0
+datum right 7 0 0
+extrude toothStock
+
+part pinion
+gear 0 0 returnModule returnTeeth trim 4
+bore 0 0 axleFit 32
+bore 7 0 1.06 16
+bore -7 0 1.06 16
+extrude toothStock
+
+part dowel
+circle 0 0 1 16
+extrude 2*toothStock+fit
+
+part shim
+circle 0 0 5 32
+bore 0 0 axleFit 32
+extrude fit
+
+part hourWheel
+gear 0 0 returnModule hourTeeth trim 4 180/hourTeeth
+bore 0 0 tube 32
+windows 0 0 11 42 8 35 12 22.5
+extrude toothStock
+
+part cannon
+circle 0 0 tube 32
+bore 0 0 axleFit 32
+datum shortHand 0 0 shortZ-upperZ
+extrude shortZ+handStock-upperZ
+
+part arborRod
+circle 0 0 arbor 32
+datum longHand 0 0 longZ-rear
+extrude longZ+handStock-rear
+
+part chapterRing
+circle 0 0 74 144
+bore 0 0 53 128
+bore -60 0 2 20
+bore 0 60 2 20
+bore 0 -60 2 20
+ticks 0 0 64 67 12 1.25 8
+ticks 0 0 70 72 60 0.55 6
+extrude faceStock
+
+part hourHand
+point -5 -11
+point 5 -11
+point 9 0
+point 4 38
+point 0 51
+point -4 38
+point -9 0
+bore 0 0 tube 32
+slot 0 15 0 33 1.5 12
+datum tip 0 51 handStock
+extrude handStock
+
+part minuteHand
+point -4 -16
+point 4 -16
+point 6 0
+point 2 55
+point 0 69
+point -2 55
+point -6 0
+bore 0 0 arbor 32
+slot 0 14 0 45 1 12
+datum tip 0 69 handStock
+extrude handStock
+
+place rearPlate bridge 0 0 -plateStock
+mate input minuteWheel origin rearPlate minute
+mate transfer compoundWheel origin rearPlate intermediate
+mate returnDrive pinion origin transfer pinion
+mate output hourWheel origin rearPlate hour
+mate postWest standoff origin rearPlate west
+mate postNorth standoff origin rearPlate north
+mate postSouth standoff origin rearPlate south
+mate pivot spindle origin rearPlate axle
+mate tieLeft dowel origin transfer left
+mate tieRight dowel origin transfer right
+mate land shim origin transfer seat
+mate sleeve cannon origin output origin
+mate center arborRod origin input stem
+mate face chapterRing origin rearPlate chapter
+mate hours hourHand origin sleeve shortHand
+mate minutes minuteHand origin center longHand
+
+mate westStud screw under postWest origin
+mate northStud screw under postNorth origin
+mate southStud screw under postSouth origin
+mate westHead head origin westStud cap
+mate northHead head origin northStud cap
+mate southHead head origin southStud cap
+
+motor time 610 0 720
+drive input time -6 1
+couple input transfer
+couple returnDrive output

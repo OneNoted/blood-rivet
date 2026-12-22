@@ -57,6 +57,7 @@ fn statement(mut model: Model, mut sketch: Sketch, args: Vec<str>, line: u64) ->
         return "expected point or extrude inside ${sketch.name}"
     }
     if model.parts.len() > 0 { return "unexpected statement after completed part" }
+    if op == "require" { return requirement(args, model.params.values) }
     if op == "param" || op == "let" { return define(mut model.params, args, line) }
     if op == "part" {
         if args.len() != 2 || !identifier(args[1]) { return "expected part NAME" }

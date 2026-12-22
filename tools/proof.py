@@ -38,7 +38,7 @@ def check_forks(folder):
 
 def check_errors(folder):
     path = folder / "out.stl"
-    for override in ("gap=99", "stock=0", "width=13.005", "typo=6", "length=-1001"):
+    for override in ("gap=99", "stock=0", "width=13.005", "typo=6", "length=-1001", "length=-10", "gap=-6", "reach=2", "chamfer=6"):
         run("stl", "examples/fork.riv", path, override, expected=2)
         assert not path.exists()
     path.write_text("protected")

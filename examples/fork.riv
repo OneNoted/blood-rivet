@@ -7,6 +7,11 @@ param chamfer 3
 let half width/2
 let slot gap/2
 let root length-reach
+require chamfer > 0 Chamfers must have positive size
+require gap > 0 Leave an opening between the tines
+require root > chamfer The slot must stop before the base chamfer
+require reach > chamfer The slot must extend behind the tip chamfer
+require half-slot > 2*chamfer Leave a flat on each tip
 
 part fork
 point 0 -half+chamfer

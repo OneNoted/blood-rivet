@@ -90,3 +90,14 @@ mise run assembly
 ```
 
 The [assembly guide](docs/releases/v0.4.0.md) covers placement, selection and clearance checks. The indicator has five named objects including two copies of the same washer. The Blender check also imports the OBJ assembly with Y forward and Z up.
+
+## Trace a mechanism
+
+```sh
+mise run run -- datums examples/arm.riv swing=35
+mise run run -- track examples/arm.riv swing 70 tool pen
+mise run run -- sweep examples/arm.riv swing 70
+mise run motion
+```
+
+The [motion guide](docs/releases/v0.5.0.md) uses named datums to constrain a drafting arm. Three signed drives keep the pen orientation fixed. Extending the travel beyond its stops demonstrates the difference between checking the limits and checking the whole path.

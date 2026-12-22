@@ -32,6 +32,7 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { std
     std.sys.Stdio.println("  datums INPUT.riv [NAME=VALUE ...]")
     std.sys.Stdio.println("  clash INPUT.riv [NAME=VALUE ...]")
     std.sys.Stdio.println("  placements INPUT.riv [NAME=VALUE ...]")
+    std.sys.Stdio.println("  slice INPUT.riv x|y OFFSET [NAME=VALUE ...]")
     std.sys.Stdio.println("  section INPUT.riv x|y OFFSET [NAME=VALUE ...]")
     std.sys.Stdio.println("  stl INPUT.riv OUTPUT.stl [NAME=VALUE ...]")
     std.sys.Stdio.println("  obj INPUT.riv OUTPUT.obj [NAME=VALUE ...]")

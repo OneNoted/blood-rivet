@@ -1,0 +1,35 @@
+namespace rivet
+
+fn stack() -> Model {
+    let source = "param depth 3\npart pad\ncircle 1 0 5 4\nbore 1 0 2 4\nextrude depth\nplace near pad 10 -7 -1 90\nplace far pad 10 -7 2 -90"
+    parse_model(source, [])
+}
+
+test "world slice accounts for hole rotations and different elevations" {
+    let m = stack()
+    let x = produce(request(["slice", "in", "x", "10"]), m)
+    assert x.problem == "" && x.text.split("\n").len() == 5
+    assert x.text.contains("near,pad,x,10.000,-11.000000,-8.000000,-1.000,2.000")
+    assert x.text.contains("far,pad,x,10.000,-6.000000,-3.000000,2.000,5.000")
+    let y = produce(request(["slice", "in", "y", "-2*depth"]), m)
+    assert y.text.contains("near,pad,y,-6.000,5.000000,8.000000")
+    assert y.text.contains("far,pad,y,-6.000,7.000000,13.000000")
+}
+
+test "assembly and component sections are explicit and leave misses empty" {
+    assert produce(request(["slice", "in", "x", "500"]), stack()).text.split("\n").len() == 1
+    assert produce(request(["slice", "in", "y", "0"]), pair_model()).problem.contains("placed")
+    assert produce(request(["slice", "in", "y", "nope"]), stack()).problem != ""
+    assert request(["slice", "in", "z", "5"]).problem != ""
+    assert request(["slice", "in", "x", "5", "--part=pad"]).problem != ""
+    let local = produce(request(["section", "in", "y", "0"]), stack())
+    assert local.text.contains("y,0.000,-4.000000,-1.000000")
+}
+
+test "projection retains vertical levels and the right handed plane" {
+    let p = Point { x: 123, y: -3434, z: 111 }
+    let top = view_point(p, true)
+    assert top.x == -3434 && top.y == -123 && top.z == 111
+    let box = view_bounds(stack(), true)
+    assert box.low.x == -13000 && box.high.y == -5000
+}

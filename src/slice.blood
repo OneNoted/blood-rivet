@@ -1,0 +1,50 @@
+namespace rivet
+
+copy struct Slab { instance: u64, span: Interval, bottom: i64, top: i64 }
+
+fn world_profile(model: Model, item: Instance) -> Profile {
+    let shape = model.parts[item.part].shape
+    let p = Profile { bounds: shape.bounds.clone() }
+    for i: u64 in 0..shape.points.len() { p.points.push(item.mesh.vertices[i]) }
+    p
+}
+
+fn view_point(p: Point, fixed_x: bool) -> Point {
+    if fixed_x { return Point { x: p.y, y: -p.x, z: p.z } }
+    p
+}
+
+fn view_bounds(model: Model, fixed_x: bool) -> Bounds requires model.instances.len() > 0 {
+    let box = assembly_bounds(model)
+    if !fixed_x { return box }
+    Bounds {
+        low: Point { x: box.low.y, y: -box.high.x, z: box.low.z },
+        high: Point { x: box.high.y, y: -box.low.x, z: box.high.z }
+    }
+}
+
+fn slabs(model: Model, fixed_x: bool, at: i64) -> Vec<Slab> {
+    let result: Vec<Slab> = []
+    for i: u64 in 0..model.instances.len() {
+        let item = model.instances[i]
+        let z = item.pose.origin.z
+        let top = z + model.parts[item.part].height
+        let p = world_profile(model, item)
+        for span in section(p, fixed_x, at) {
+            result.push(Slab { instance: i, span: span, bottom: z, top: top })
+        }
+    }
+    result
+}
+
+fn assembly_slice(model: Model, axis: str, at: i64) -> Output {
+    if model.instances.len() == 0 { return Output { problem: "slice requires placed instances" } }
+    let text = "instance,part,axis,offset_mm,start_mm,end_mm,bottom_mm,top_mm"
+    for slab in slabs(model, axis == "x", at) {
+        let item = model.instances[slab.instance]
+        let a = fixed(nanometres(slab.span.start), 6)
+        let b = fixed(nanometres(slab.span.end), 6)
+        text.push("\n${item.name},${model.parts[item.part].name},$axis,${mm(at)},$a,$b,${mm(slab.bottom)},${mm(slab.top)}")
+    }
+    Output { text: text }
+}

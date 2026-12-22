@@ -33,9 +33,9 @@ fn request(args: Vec<str>) -> Request {
             job.target = args[4].clone()
             job.datum = args[5].clone()
         }
-    } else if job.command == "section" {
+    } else if job.command == "section" || job.command == "slice" {
         if args.len() < 4 || (args[2] != "x" && args[2] != "y") {
-            return Request { problem: "expected section INPUT x|y OFFSET" }
+            return Request { problem: "expected ${job.command} INPUT x|y OFFSET" }
         }
         job.axis = args[2].clone()
         job.offset = args[3].clone()

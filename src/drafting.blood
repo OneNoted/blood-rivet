@@ -49,12 +49,12 @@ fn dimension_y(id: str, left: i64, top: i64, bottom: i64, size: i64, a: i64, b: 
     out
 }
 
-fn sheet_header(name: str) -> str {
+fn sheet_header(name: str, assembly: bool) -> str {
     let out = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"297mm\" height=\"210mm\" viewBox=\"0 0 297 210\">\n"
     out.push("<title>$name | Plan and section</title>\n")
     out.push("<defs><style>text{font-family:DejaVu Sans,sans-serif;font-size:3.1px;fill:#162e3e}")
     out.push(".title{font-family:DejaVu Sans Mono,monospace;font-size:6px;font-weight:bold}.label{font-weight:bold;letter-spacing:.42px;font-size:2.9px;fill:#155e6b}")
-    out.push(".mono,.dim{font-family:DejaVu Sans Mono,monospace;font-size:3px}.dim{fill:#934423}.small{font-size:2.55px}")
+    out.push(".alarm{fill:#b72f28;font-weight:bold}.mono,.dim{font-family:DejaVu Sans Mono,monospace;font-size:3px}.dim{fill:#934423}.small{font-size:2.55px}")
     out.push(".edge{stroke:#162e3e;stroke-width:.35;stroke-linejoin:round}.fine{stroke:#889ba5;stroke-width:.17}")
     out.push(".axis{stroke:#155e6b;stroke-width:.19;stroke-dasharray:5 1 1 1}.cross{stroke:#155e6b;stroke-width:.19}")
     out.push(".arrow,.outside{stroke:#934423;stroke-width:.2;marker-end:url(#head)}.arrow{marker-start:url(#tail)}</style>\n")
@@ -63,9 +63,14 @@ fn sheet_header(name: str) -> str {
     out.push("<pattern id=\"hatch\" width=\"2.5\" height=\"2.5\" patternUnits=\"userSpaceOnUse\"><path d=\"M0 2.5L2.5 0\" stroke=\"#155e6b\" stroke-width=\".22\"/></pattern></defs>\n")
     out.push("<rect width=\"297\" height=\"210\" fill=\"white\"/><path class=\"edge\" fill=\"none\" d=\"M8 8H289V202H8ZM8 23H289M203 8V202M8 137H203M8 187H289\"/>\n")
     out.push(annotation(13000, 17600, "start", "title", name))
-    out.push(annotation(13000, 30000, "start", "label", "01   PLAN"))
+    if assembly {
+        out.push(annotation(198000, 17300, "end", "label", "01   PLAN"))
+    } else {
+        out.push(annotation(13000, 30000, "start", "label", "01   PLAN"))
+    }
     out.push(annotation(13000, 144000, "start", "label", "02   SECTION A-A"))
-    out.push(annotation(208000, 17300, "start", "label", "COMPONENT DRAWING"))
+    let label = if assembly { "ASSEMBLY DRAWING" } else { "COMPONENT DRAWING" }
+    out.push(annotation(208000, 17300, "start", "label", label))
     out.push(annotation(284000, 17300, "end", "mono", "01 / 01"))
     out
 }

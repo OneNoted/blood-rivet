@@ -1,0 +1,63 @@
+namespace rivet
+
+fn plate_key(model: Model, s: Sheet) -> str {
+    let out = "<g id=\"key\">\n"
+    out.push(annotation(208000, 30500, "start", "label", "INSTANCE"))
+    out.push(annotation(284000, 30500, "end", "label", "PART"))
+    let y: i64 = 39000
+    for i: u64 in 0..model.instances.len() {
+        let item = model.instances[i]
+        let part = model.parts[item.part]
+        out.push("<rect x=\"208\" y=\"${mm(y - 3000)}\" width=\"4\" height=\"5.5\" fill=\"${body_color(i)}\"/>\n")
+        out.push(annotation(214000, y, "start", "mono", item.name))
+        out.push(annotation(284000, y, "end", "mono", part.name))
+        let z = mm(item.pose.origin.z)
+        let top = mm(elevation(model, i))
+        out.push(annotation(214000, y + 3600, "start", "small", "Z   $z to $top mm"))
+        out.push(annotation(284000, y + 3600, "end", "small", "${mm(item.pose.angle)}°"))
+        y += 10000
+    }
+    if show_motors(model, y) {
+        out.push(annotation(208000, y + 2000, "start", "label", "MOTOR INPUTS"))
+        y += 10000
+        for motor in model.motors {
+            out.push(schedule_row(y, motor.name, "${mm(motor.value)}°"))
+            y += 7000
+        }
+    }
+    out.push(segment(203000, 158000, 86000, 0, "fine"))
+    out.push(annotation(208000, 165500, "start", "label", "FIT AT THIS POSE"))
+    let hits = contacts(model)
+    let overlaps: u64 = 0
+    for hit in hits {
+        if hit.kind is Contact.Overlap { overlaps += 1 }
+    }
+    let style = if overlaps == 0 { "mono" } else { "alarm" }
+    let count = hits.len() - overlaps
+    let fit = if count == 1 { "1 contact" } else { "$count contacts" }
+    let interference = if overlaps == 1 { "1 overlap" } else { "$overlaps overlaps" }
+    out.push(annotation(208000, 173000, "start", "mono", fit))
+    out.push(annotation(284000, 173000, "end", style, interference))
+    let note = if overlaps == 0 { "Dimensions refer to the assembled pose." } else { "Interference present. Inspect with clash." }
+    out.push(annotation(208000, 181000, "start", "small", note))
+    out.push(annotation(13000, 193000, "start", "label", "OVERALL Z"))
+    out.push(annotation(13000, 198500, "start", "mono", "${mm(s.box.high.z - s.box.low.z)} mm"))
+    out.push(annotation(70000, 193000, "start", "label", "PIECES"))
+    out.push(annotation(70000, 198500, "start", "mono", "${model.instances.len()}"))
+    out.push(annotation(130000, 193000, "start", "label", "SECTION A-A"))
+    out.push(annotation(130000, 198500, "start", "small", "MATERIAL AT THE CUT PLANE"))
+    out.push(annotation(208000, 193000, "start", "label", "SCALE"))
+    out.push(annotation(208000, 198500, "start", "mono", "${s.scale.n}:${s.scale.d}"))
+    out.push(annotation(284000, 193000, "end", "label", "A4 / MM"))
+    out.push(annotation(284000, 198500, "end", "small", "PRINT AT ACTUAL SIZE"))
+    out.push("</g>\n")
+    out
+}
+
+fn show_motors(model: Model, y: i64) -> bool {
+    if model.motors.len() == 0 || y + 3000 + 7000 * model.motors.len().to_i64() > 155000 { return false }
+    for motor in model.motors {
+        if motor.name.len > 26 { return false }
+    }
+    true
+}

@@ -14,25 +14,32 @@ fn scaled(s: Scale, um: i64) -> i64 {
 }
 
 fn drawing_scale(w: i64, h: i64, t: i64) -> Scale {
+    fit_scale(w, h, t, 81000)
+}
+
+fn fit_scale(w: i64, h: i64, t: i64, available: i64) -> Scale {
     let zoom: Vec<i64> = [20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50, 20, 10, 5, 4, 2, 1]
     let reduce: Vec<i64> = [2, 4, 5, 10, 20, 25, 50, 100]
     for n in zoom {
-        if w * n <= 151000 && h * n <= 81000 && t * n <= 24000 { return Scale { n: n } }
+        if w * n <= 151000 && h * n <= available && t * n <= 24000 { return Scale { n: n } }
     }
     for d in reduce {
-        if w <= 151000 * d && h <= 81000 * d && t <= 24000 * d { return Scale { d: d } }
+        if w <= 151000 * d && h <= available * d && t <= 24000 * d { return Scale { d: d } }
     }
     Scale { d: 100 }
 }
 
 fn sheet_for(part: Part) -> Sheet {
-    let box = extent(part.shape.points)
+    centered_sheet(extent(part.shape.points), part.height, 81000)
+}
+
+fn centered_sheet(box: Bounds, stock: i64, available: i64) -> Sheet {
     let w = box.high.x - box.low.x
     let h = box.high.y - box.low.y
-    let s = drawing_scale(w, h, part.height)
+    let s = fit_scale(w, h, stock, available)
     let width = scaled(s, w)
     let height = scaled(s, h)
-    let thickness = scaled(s, part.height)
+    let thickness = scaled(s, stock)
     let left = 108000 - width / 2
     let top = 75000 - height / 2
     let upper = 165000 - thickness / 2
@@ -51,7 +58,7 @@ fn drawing(part: Part, params: Parameters) -> Output {
         return Output { problem: "aspect ratio leaves a view below the drawing line weight" }
     }
     if part.name.len > 42 { return Output { problem: "use a part name of at most 42 characters for this sheet" } }
-    let out = sheet_header(part.name)
+    let out = sheet_header(part.name, false)
     out.push(plan_view(part, sheet))
     out.push(section_view(part, sheet))
     out.push(schedule(params, part, sheet))

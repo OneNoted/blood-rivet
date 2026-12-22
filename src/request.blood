@@ -40,12 +40,20 @@ fn request(args: Vec<str>) -> Request {
         job.axis = args[2].clone()
         job.offset = args[3].clone()
         start = 4
-    } else if part_writer(job.command) {
+    } else if part_writer(job.command) || job.command == "plate" {
         if args.len() < 3 || args[2] == "" || args[2].starts_with("--") {
             return Request { problem: "missing output file" }
         }
         job.output = args[2].clone()
         start = 3
+        if job.command == "plate" {
+            if args.len() < 5 || (args[3] != "x" && args[3] != "y") {
+                return Request { problem: "expected plate INPUT SHEET x|y OFFSET" }
+            }
+            job.axis = args[3].clone()
+            job.offset = args[4].clone()
+            start = 5
+        }
     } else if !report_command(job.command) {
         return Request { problem: "unknown command ${job.command}" }
     }
@@ -53,7 +61,7 @@ fn request(args: Vec<str>) -> Request {
         let arg = args[i]
         if arg.starts_with("--part=") {
             let pair = arg.split_once("=") ?? break
-            if !identifier(pair.after) || job.part != "" || job.instance != "" || report_command(job.command) {
+            if !identifier(pair.after) || job.part != "" || job.instance != "" || !local_selector(job.command) {
                 return Request { problem: "invalid or misplaced --part option" }
             }
             job.part = pair.after.clone()

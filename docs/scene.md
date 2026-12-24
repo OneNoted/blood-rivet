@@ -1,7 +1,7 @@
 # The rivet-2 interchange format
 
 ```sh
-rivet scene examples/arm.riv arm.json --trail swing:70:tool:pen
+build/rivet scene examples/arm.riv arm.json --trail swing:70:tool:pen
 ```
 
 The root object has `format` equal to `rivet-2`. Coordinates and lengths are integers in micrometres, angles are integers in millidegrees. Source lines start at one, all indices at zero. Names follow the model identifier grammar. An application can load the JSON without the source file.

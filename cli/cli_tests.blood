@@ -172,6 +172,22 @@ test "the page in the program is the page in viewer/" {
     }
 }
 
+test "the press prints its masses, strokes and clearances" {
+    provide { std.sys.SystemFs, std.sys.Stdio.Capture } {
+        let mass = said("mass examples/ram.riv")?
+        assert mass.contains("\nbedplate,bed,graphite,149.767217,54.803726,0.000000,2.000000,649385.538326\n") && mass.ends_with("\nTOTAL,,,380.503792,51.855361,0.368393,5.214642,1355984.641440\n")
+        assert said("mass examples/ram.riv --part ram")?.ends_with("\n,ram,brass,38.878032,18.308283,0.000000,2.500000,21706.870445\nTOTAL,,,38.878032,18.308283,0.000000,2.500000,21706.870445\n")
+        assert said("mass examples/arm.riv")?.ends_with("base has no material\n[2]")
+        let stroke = said("stroke examples/ram.riv turn 4")?.lines()
+        assert stroke.len() == 11 && stroke[2] == "0,0.000,rod,span,,,,0.000,,,0.000000"
+        assert stroke[3] == "1,90.000,carriage,slider,69.714,17.714,21.286,0.000,14.477512,forward,0.290249"
+        let gauge = said("gauge examples/ram.riv turn 3 carriage anvil 5")?
+        assert gauge.ends_with("[4]") && gauge.count(",pass,") == 2
+        assert gauge.contains("\n0,0.000,carriage,anvil,apart,5.000,4.000000,fail,156.000000,-4.000000,9.500000,160.000000,-4.000000,9.500000\n")
+        assert said("diagram examples/ram.riv - turn 4 carriage")?.contains(">14.478°<")
+    }
+}
+
 test "the version is the one of the package" {
     provide { std.sys.SystemFs, std.sys.Stdio.Capture } {
         let version = said("--version")?.trim().strip_prefix("rivet ")?

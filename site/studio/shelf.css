@@ -11,6 +11,7 @@
     font-weight: 600;
 }
 #shelf a { color: inherit }
+#shelf select { margin-left: 6px }
 #shelf select, #shelf button, #shelf .file {
     color: inherit;
     background: none;
@@ -27,5 +28,5 @@
 @media (max-width: 640px) {
     #shelf { padding: 6px 10px; gap: 8px; font-size: 13px }
     #shelf label:first-of-type { font-size: 0; flex: 1 }
-    #shelf select { width: 100% }
+    #shelf select { width: 100%; margin: 0 }
 }

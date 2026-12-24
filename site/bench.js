@@ -19,6 +19,7 @@ const make = (tag, className, ...content) => {
 };
 
 const files = {};
+const drafts = {};
 let engine, doc, view;
 let model = "gears";
 let text = "";
@@ -29,6 +30,7 @@ let last = 0;
 let handles = [];
 let glide = null;
 let frame = 0;
+let watch = {};
 
 const PARAM = /^(\s*param\s+)([A-Za-z]\w*)(\s+)(\S+)(\s*)$/;
 const plain = value => /^-?\d+(\.\d{1,3})?$/.test(value);
@@ -63,18 +65,16 @@ function nudge(name, direction) {
 }
 
 function build(fresh = false) {
-    const motors = doc && !fresh ? doc.motors : null;
+    const motors = fresh ? null : doc.motors;
     const start = performance.now();
     try {
-        const watch = watched(models[model]);
-        if (!doc) doc = new Assembly(engine, {source: text, ...watch});
-        else {
-            try {
-                doc.open(text, [], watch);
-            } catch (refused) {
-                if (refused.line || !watch.trail) throw refused;
-                doc.open(text, [], {});
-            }
+        watch = watched(models[model]);
+        try {
+            doc.open(text, [], watch);
+        } catch (refused) {
+            if (refused.line || !watch.trail) throw refused;
+            watch = {};
+            doc.open(text, [], watch);
         }
         if (motors?.length === doc.motors.length) {
             doc.motors = motors.map((value, i) => Math.max(doc.scene.motors[i].low, Math.min(doc.scene.motors[i].high, value)));
@@ -114,7 +114,7 @@ function report(words, wrong = false) {
 
 async function carry() {
     const source = text;
-    const hash = "#model=" + await pack({source, ...watched(models[model])});
+    const hash = "#model=" + await pack({source, ...watch});
     if (source === text) el("studio").href = "studio/" + hash;
 }
 
@@ -196,8 +196,12 @@ function reveal(row) {
 }
 
 function readings() {
-    for (const {handle, output} of handles) {
-        output.textContent = handle.name ? written(handle.name) ?? "" : clock(doc.motors[handle.motor], doc.scene.motors[handle.motor]);
+    for (const {handle, output, box, leader, dot} of handles) {
+        const motor = doc.scene.motors[handle.motor];
+        const value = handle.name ? written(handle.name) : motor && clock(doc.motors[handle.motor], motor);
+        output.textContent = value ?? "";
+        box.hidden = !value;
+        for (const mark of [leader, dot]) mark.toggleAttribute("hidden", !value);
     }
     const teeth = doc.bodies.map(b => b.part.teeth);
     const geared = models[model].span && teeth[0] && teeth[1];
@@ -205,7 +209,7 @@ function readings() {
     el("ratio").textContent = geared ? "1 : " + shown(teeth[1] / teeth[0]) : "";
 }
 
-const clock = (value, motor) => motor ? timeDisplay(value, motor.unit).slice(0, 5) : "";
+const clock = (value, motor) => timeDisplay(value, motor.unit).slice(0, 5);
 
 function grips() {
     handles = models[model].handles.map(handle => {
@@ -252,7 +256,7 @@ function annotate() {
         return [x + left, y + top];
     };
     for (const {handle, box, leader, dot} of handles) {
-        const spot = anchor(handle);
+        const spot = box.hidden ? null : anchor(handle);
         leader.toggleAttribute("hidden", !spot);
         dot.toggleAttribute("hidden", !spot);
         if (!spot) continue;
@@ -342,11 +346,12 @@ function controls() {
     el("play").disabled = !doc.scene.motors.length;
 }
 
-async function choose(name) {
+async function choose(name, fresh = false) {
+    if (!refusal) drafts[model] = text;
     model = name;
     files[name] ??= await (await fetch(`models/${name}.riv`)).text();
     if (model !== name) return;
-    text = files[name];
+    text = !fresh && drafts[name] || files[name];
     for (const tab of el("tabs").children) tab.setAttribute("aria-pressed", String(tab.value === name));
     view.camera.orient(...models[name].view);
     view.selected = -1;
@@ -383,7 +388,7 @@ function setup() {
     };
     el("again").onclick = () => {
         editing(false);
-        choose(model);
+        choose(model, true);
     };
     el("edit").onclick = () => editing(el("text").hidden);
     let timer;

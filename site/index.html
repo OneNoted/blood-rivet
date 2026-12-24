@@ -200,7 +200,7 @@ Saved press.html</pre>
 <section class="inside">
     <div>
         <h2>How it works</h2>
-        <p>Coordinates are whole micrometres. Whether two pieces touch or overlap is decided with integers, so the answer doesn't depend on rounding. Each outline is split into triangles, pulled up, and checked: every edge has two sides, and the number of holes is the number you asked for.</p>
+        <p>Coordinates are whole micrometres, also after a piece is turned. Whether two pieces touch or overlap is then decided with integers and not with a tolerance. Each outline is split into triangles, pulled up, and checked: every edge has two sides, and the number of holes is the number you asked for.</p>
         <p>The program and this page run the same engine. It is written in <a href="https://blood-lang.org">Blood</a> and compiled to WebAssembly for the browser. In Blood, a function that touches files, the clock or the network has to say so, and the compiler checks it. The engine has no such function.</p>
         <p>The picture is drawn without WebGL, by a small rasterizer on a plain canvas.</p>
     </div>

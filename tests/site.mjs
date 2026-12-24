@@ -78,6 +78,29 @@ try {
         document.getElementById("edit").click();
     }, `design ${hostile}\npart ${hostile}\nparam ${hostile} 1`);
     assert.deepEqual(await page.evaluate(() => [document.querySelectorAll("#file img, #refused img").length, document.title.includes("ran")]), [0, false]);
+    const own = await page.evaluate(async () => {
+        const rest = () => new Promise(done => setTimeout(done, 300));
+        const press = name => document.querySelector(name).click();
+        const grips = () => [...document.querySelectorAll(".grip")].filter(grip => !grip.hidden).length;
+        press("#tabs button[value=ram]");
+        await rest();
+        const before = grips();
+        press("#edit");
+        document.getElementById("text").value = "part plate\ncircle 0 0 20 6\nextrude 5";
+        document.getElementById("text").oninput();
+        await rest();
+        const link = document.getElementById("studio").href;
+        const after = grips();
+        press("#tabs button[value=gears]");
+        await rest();
+        press("#tabs button[value=ram]");
+        await rest();
+        const kept = document.getElementById("report").textContent;
+        press("#again");
+        await rest();
+        return {before, after, link, kept: kept.startsWith("20 triangles"), again: document.getElementById("report").textContent.startsWith("3,840 triangles")};
+    });
+    assert.deepEqual([own.before, own.after, own.kept, own.again], [2, 0, true, true]);
     await page.close();
 
     const open = async hash => {
@@ -93,6 +116,7 @@ try {
         return found;
     };
     assert.deepEqual(await open(link.slice(link.indexOf("#"))), {name: "Gears", notice: "", teeth: "61.000", safe: true});
+    assert.deepEqual(await open(own.link.slice(own.link.indexOf("#"))), {name: "plate", notice: "", safe: true});
     const {pack} = await import("../site/link.js");
     const bad = await open("#model=" + await pack({source: `part ${hostile}`, trail: {motor: hostile, intervals: 3, instance: hostile, datum: hostile}}));
     assert(bad.safe && bad.notice.startsWith("line 1: "));

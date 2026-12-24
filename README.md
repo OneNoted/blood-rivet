@@ -83,7 +83,7 @@ build/rivet view examples/ram.riv press.html --trail turn:120:rod:mid --gauge ca
 
 ## How it works
 
-Coordinates are whole micrometres. Whether pieces touch or overlap is decided with integers, and a calculation that would fall between two steps of the grid is refused instead of rounded. Every part is triangulated, extruded and then checked as a closed solid.
+Coordinates are whole micrometres. Whether pieces touch or overlap is decided with integers, and a length that would fall between two steps of the grid is refused instead of rounded. Every part is triangulated, extruded and then checked as a closed solid.
 
 | Folder | What is in it |
 | --- | --- |

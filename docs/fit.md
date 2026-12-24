@@ -25,7 +25,7 @@ axle,pointer,apart,0.135731,0.000000,0.135731
 build/rivet sweep examples/arm.riv swing 70
 ```
 
-`sweep` lists the contacts at each of 71 positions of the arm. Let the arm go past its stop and two axles meet at -62, -60 and -58 degrees, although both ends of the range are free. The exit status is 4 then:
+`sweep` lists the contacts at each of 71 positions of the arm. Let the arm go past its stop, and its axles and links collide from -64 to -56 degrees, although both ends of the range are free. The exit status is 4 then:
 
 ```sh
 build/rivet sweep examples/arm.riv swing 90 lowerStop=-90 || echo "status $?"

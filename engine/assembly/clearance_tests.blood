@@ -57,3 +57,52 @@ test "the gap of a turning blade matches the exact solution" (seed: u64) {
         assert found.short == (inside || squared < (minimum * minimum).to_f64())
     }
 }
+
+priv fn nearest(points: [Point], ring: [Point]) -> f64 {
+    let least = std.f64.INFINITY
+    for p in points {
+        let a = ring[ring.len() - 1]
+        for b in ring {
+            let edge = b.minus(a)
+            let along = (p.minus(a).plan_dot(edge).to_f64() / edge.plan_square().to_f64()).max(0.0).min(1.0)
+            let x = (p.x - a.x).to_f64() - along * edge.x.to_f64()
+            let y = (p.y - a.y).to_f64() - along * edge.y.to_f64()
+            least = least.min((x * x + y * y).sqrt())
+            a = b
+        }
+    }
+    least
+}
+
+test "the sorted search finds what comparing every corner with every edge finds" (seed: u64) {
+    let random = std.rand.seeded(seed)
+    let teeth = [xy(p.x, p.y) for p in saw(36)]
+    let first = std.text.join(["point ${mm(p.x)} ${mm(p.y)}" for p in teeth], "\n")
+    for _ in 0..12 {
+        let facets = random.range_i64(3, 40)
+        let size = random.range_i64(1_000, 60_000)
+        let inside = random.below(2) == 0
+        let far = if inside { 0.0 } else { random.range_i64(90_000 + size, 900_000 - size).to_f64() }
+        let spot = polar(ORIGIN, far, random.range_i64(0, 6_283).to_f64() / 1_000.0)
+        let source = "part saw\n$first\nbore 0 0 61 24\nextrude 1\npart disk\ncircle 0 0 ${mm(size)} ${mm(facets * 1_000)}\nextrude 1\nplace a saw 0 0 0 ${mm(random.range_i64(0, 360_000))}\nplace b disk ${mm(spot.x)} ${mm(spot.y)} 0"
+        let model = built(source, [])?
+        let saw_corners = model.instances[0].vertices.view_of()[..60]
+        let disk = model.instances[1].vertices.view_of()[..facets.to_u64()]
+        let rings = [saw_corners[..36], saw_corners[36..60]]
+        let expected = std.f64.INFINITY
+        for ring in rings { expected = expected.min(nearest(ring, disk)).min(nearest(disk, ring)) }
+        for (a, b) in [(0u64, 1u64), (1, 0)] {
+            let found = model.clearance(InstanceId { index: a }, InstanceId { index: b }, 0)?
+            assert found.contact is .Apart && (found.gap - expected).abs() < 1e-3
+        }
+    }
+}
+
+test "a requirement of a metre is compared to the last micron" {
+    let source = "param drop 0\npart slope\npoint -800 -600\npoint 800 -600\npoint 800 600\nextrude 1\npart corner\npoint -600 800\npoint -600 801\npoint -601 801\nextrude 1\nplace a slope 0 0 0\nplace b corner 0 drop 0"
+    let exact = built(source, [])?.clearance(InstanceId { index: 0 }, InstanceId { index: 1 }, LIMIT)?
+    assert exact.gap == 1_000_000.0 && !exact.short
+    assert built(source, ["drop=-0.001"])?.clearance(InstanceId { index: 0 }, InstanceId { index: 1 }, LIMIT)?.short
+    let corners = "part tile\npoint 0 0\npoint 2 0\npoint 2 2\npoint 0 2\nextrude 1\nplace a tile -1000 -1000 0\nplace b tile 998 998 0"
+    assert (built(corners, [])?.clearance(InstanceId { index: 0 }, InstanceId { index: 1 }, LIMIT)?.gap - 1_996_000.0 * 2.0f64.sqrt()).abs() < 1e-6
+}

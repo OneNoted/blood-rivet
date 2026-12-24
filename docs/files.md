@@ -1,6 +1,6 @@
 # Files for other programs
 
-`export` takes the format from the file name. It never replaces a file unless you add `--replace`.
+`export` takes the format from the file name. It never replaces a file unless you add `--replace`, and then only once the new one is complete.
 
 ```sh
 build/rivet export examples/gears.riv gears.stl
@@ -36,7 +36,7 @@ build/rivet recover outward.stl blank.riv
 build/rivet check blank.riv stock1=7
 ```
 
-`inspect` reads text and binary files, joins corners on a grid of 0.001 mm, and reports closed shells, holes, area and volume. A negative volume means that a shell is inside out. The exit status is 4 if triangles face the wrong way.
+`inspect` reads text and binary files, joins corners on a grid of 0.001 mm, and reports closed shells, holes, area and volume. It takes up to 65,536 triangles, and `-` instead of a name reads standard input. A negative volume means that a shell is inside out. The exit status is 4 if triangles face the wrong way.
 
 `orient` turns all triangles outwards. It fills no gaps and removes no overlaps.
 

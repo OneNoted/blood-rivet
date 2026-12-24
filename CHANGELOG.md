@@ -8,11 +8,13 @@
 - Where an instruction takes an angle, products and quotients are rounded to a thousandth of a degree. A gear can now have 41 teeth.
 - `export` replaces `stl`, `bstl`, `obj`, `step`, `cut` and `dxf` and takes the format from the file name. STL is binary unless you add `--ascii`.
 - `section` replaces `slice`, and `block` replaces `stock`.
-- `--replace` overwrites a file. `-` reads a model from standard input, or writes a drawing, scene or page to standard output.
+- `--replace` overwrites a file, and only once the new one is complete. `-` reads a model from standard input, or writes a drawing, scene or page to standard output.
 - Every command and argument has a help text.
 - Lines that start with `#` are comments.
 - Assembly sheets drew the extension lines of the height from the wrong edges. They are right now.
-- Text STL files in capitals are read.
+- Text STL files in capitals are read, and `-` reads one from standard input.
+- `placements` refuses a file that places nothing, like the other reports on assemblies.
+- Models beyond 4 MiB and STL files beyond 32 MiB are refused.
 - The scene format is `rivet-2`. [It is described here](docs/scene.md).
 - The scripts in Python and Node are gone. Most of their checks are Blood tests now. Imports into Blender and printed PDF files are no longer tested.
 

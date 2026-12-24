@@ -73,7 +73,7 @@ The motor count limit is 32. Sampling divides one range into 1 to 720 intervals 
 
 ## Export and status
 
-Run `rivet --help` for the command list. Files are never overwritten unless you add `--replace`. `rivet export` takes the format from the file name: .stl, .obj, .step, .dxf or .svg. Use `--part NAME` for local geometry. With placements, STEP, STL and OBJ default to the full assembly and support `--instance NAME`. The page of `rivet view` holds the editable source and the engine that rebuilds it.
+Run `rivet --help` for the command list. Files are never overwritten unless you add `--replace`. A model file has at most 4 MiB, an STL file 32 MiB. `rivet export` takes the format from the file name: .stl, .obj, .step, .dxf or .svg. Use `--part NAME` for local geometry. With placements, STEP, STL and OBJ default to the full assembly and support `--instance NAME`. The page of `rivet view` holds the editable source and the engine that rebuilds it.
 
 | Exit | Meaning |
 | --- | --- |

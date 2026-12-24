@@ -42,7 +42,7 @@ impl cli.Value for Watch {
     fn kind() -> cli.Kind { .One }
 
     fn read(move texts: Vec<str>) -> Watch fails { cli.ValueError } {
-        let text = cli.internal.last(texts)
+        let text = texts.pop() ?? ""
         Watch.parse(text) ?? fail cli.ValueError { text, expected: "MOTOR:INTERVALS:INSTANCE:DATUM" }
     }
 
@@ -53,7 +53,7 @@ impl cli.Value for Guard {
     fn kind() -> cli.Kind { .One }
 
     fn read(move texts: Vec<str>) -> Guard fails { cli.ValueError } {
-        let text = cli.internal.last(texts)
+        let text = texts.pop() ?? ""
         Guard.parse(text) ?? fail cli.ValueError { text, expected: "FIRST:SECOND:GAP" }
     }
 

@@ -54,7 +54,7 @@ pub fn run(command: Command) -> Verdict needs { std.sys.Fs, std.sys.Stdio } fail
         },
         .View { source, target, review, given } => {
             let text = read_text(source.model)?
-            let built = parse(source.model, text, given)?
+            let built = rivet.Model.parse(text, given.settings)?
             target.save(review.page(built, text, given)?)?
         },
         .Inspect { mesh } => show(inspection(read_mesh(mesh)?)?)?,
@@ -69,4 +69,17 @@ pub fn run(command: Command) -> Verdict needs { std.sys.Fs, std.sys.Stdio } fail
         },
         .Block { width, depth, height } => show(block(width, depth, height)?)?,
     }
+}
+
+fn Command.input(command: Command) -> Option<str> {
+    let path = match command {
+        .Check { source, .. } | .Bom { source, .. } | .Mass { source, .. } | .Placements { source, .. } | .Datums { source, .. }
+        | .Clash { source, .. } | .Gap { source, .. } | .Section { source, .. } | .Gears { source, .. } | .Mesh { source, .. }
+        | .Train { source, .. } | .Track { source, .. } | .Sweep { source, .. } | .Stroke { source, .. } | .Gauge { source, .. }
+        | .Nest { source, .. } | .Export { source, .. } | .Draw { source, .. } | .Plate { source, .. } | .Diagram { source, .. }
+        | .Sheet { source, .. } | .Map { source, .. } | .Scene { source, .. } | .View { source, .. } => source.model.clone(),
+        .Inspect { mesh } | .Orient { mesh, .. } | .Recover { mesh, .. } => mesh.clone(),
+        .Block { .. } => return .None,
+    }
+    .Some(if path == STANDARD { "standard input" } else { path })
 }

@@ -26,6 +26,7 @@ test "mistakes name their line" {
     assert refusal("frob 4", [])? == "line 1: unknown statement frob"
     assert refusal("extrude 4", [])? == "line 1: extrude belongs between part and extrude"
     assert refusal("part a\nplace b a 0 0 0", [])?.contains("inside a")
+    assert refusal("x".repeat(9_000), [])? == "line 1: unknown statement ${"x".repeat(256)}..."
     for source in ["", "   ", "\n\n"] { assert refusal(source, [])? == "the model has no part" }
 }
 
@@ -74,7 +75,8 @@ test "a sketch takes one outline, one material and closed holes" {
 }
 
 test "designs and units are named once and spelled out" {
-    for source in ["design Bad-Name\n$PEG", "design A\ndesign B\n$PEG", "design ${"a".repeat(25)}\n$PEG"] { assert refusal(source, [])? != "accepted" }
+    for source in ["design Bad-Name\n$PEG", "design A\ndesign B\n$PEG"] { assert refusal(source, [])? != "accepted" }
+    assert refusal("design ${"a".repeat(25)}\n$PEG", [])?.ends_with("is longer than the 24 letters that fit a drawing")
     assert refusal("${PEG}place a peg 0 0 0\nmotor m 0 0 9 days\ndrive a m 1 1", [])? == "line 7: days is not a unit: use deg, s or min"
 }
 

@@ -48,7 +48,7 @@ priv fn Builder.read_outside(mut builder: Builder, move line: Line) fails { Erro
         .Design => {
             if builder.model.design.is_some() { fail .SecondDesign }
             let name = line.name()?
-            if name.len() > LONGEST_DESIGN { fail .BadName { word: name } }
+            if name.len() > LONGEST_DESIGN { fail .NameTooLong { name, limit: LONGEST_DESIGN } }
             builder.model.design = .Some(name)
         },
         .Param | .Let => builder.define(mut line)?,

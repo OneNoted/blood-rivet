@@ -8,11 +8,12 @@ fn answer(words: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
         std.sys.IoError { path, kind } => {
             if kind is .BrokenPipe { return 0 }
             let hint = if kind is .Exists { " (--replace overwrites it)" } else { "" }
-            std.sys.Stdio.eprintln("rivet: ${if path.is_empty() { "standard output" } else { path }}: $kind$hint")
+            std.sys.Stdio.eprintln("rivet: ${if path.is_empty() { "a file without a name" } else { path }}: $kind$hint")
             3
         },
         error => {
-            std.sys.Stdio.eprintln("rivet: ${error.message()}")
+            let place = if command.input() is .Some(path) { "$path: " } else { "" }
+            std.sys.Stdio.eprintln("rivet: $place${error.message()}")
             2
         },
     }

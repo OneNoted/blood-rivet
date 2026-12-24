@@ -17,7 +17,7 @@ impl cli.Value for Setting {
     fn kind() -> cli.Kind { .One }
 
     fn read(move texts: Vec<str>) -> Setting fails { cli.ValueError } {
-        let text = cli.internal.last(texts)
+        let text = texts.pop() ?? ""
         Setting.parse(text) ?? fail cli.ValueError { text, expected: "NAME=VALUE, such as width=40.5" }
     }
 

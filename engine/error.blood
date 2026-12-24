@@ -20,8 +20,8 @@ fn Arithmetic.message(problem: Arithmetic) -> str {
         .Unclosed => "expected a closing parenthesis",
         .Missing => "expected a number or a name",
         .Trailing => "unexpected input",
-        .UnknownName(name) => "unknown name $name",
-        .BadNumber(text) => "$text is not a number up to 1000 with at most three decimals",
+        .UnknownName(name) => "unknown name ${brief(name)}",
+        .BadNumber(text) => "${brief(text)} is not a number up to 1000 with at most three decimals",
         .DivisionByZero => "division by zero",
         .OffGrid => "the result falls between two steps of the 0.001 grid",
         .TooLarge => "the result is beyond 1000",
@@ -29,7 +29,6 @@ fn Arithmetic.message(problem: Arithmetic) -> str {
 }
 
 pub enum Error {
-    InFile { path: str, error: Error }
     AtLine { line: u64, error: Error }
     InPart { part: str, error: Error }
     InHole { hole: u64, error: Error }
@@ -39,6 +38,7 @@ pub enum Error {
     AtFrame { frame: u64, input: i64, unit: Unit, error: Error }
 
     NotText
+    FileTooLarge { mib: u64 }
     UnknownStatement { word: str }
     Form { statement: Statement }
     TooLate { statement: Statement }
@@ -179,7 +179,7 @@ pub enum PrismFault {
 pub fn Error.line(e: Error) -> Option<u64> {
     match e {
         .AtLine { line, .. } => .Some(line),
-        .InFile { error, .. } | .AtFrame { error, .. } => error.line(),
+        .AtFrame { error, .. } => error.line(),
         _ => .None,
     }
 }
@@ -187,14 +187,13 @@ pub fn Error.line(e: Error) -> Option<u64> {
 pub fn Error.instance(e: Error) -> Option<str> {
     match e {
         .InInstance { instance, .. } => .Some(instance.clone()),
-        .InFile { error, .. } | .AtLine { error, .. } | .AtFrame { error, .. } => error.instance(),
+        .AtLine { error, .. } | .AtFrame { error, .. } => error.instance(),
         _ => .None,
     }
 }
 
 pub fn Error.message(e: Error) -> str {
     match e {
-        .InFile { path, error } => "$path: ${error.message()}",
         .AtLine { line, error } => "line $line: ${error.message()}",
         .InPart { part, error } => "$part: ${error.message()}",
         .InHole { hole, error } => "hole $hole: ${error.message()}",
@@ -204,17 +203,18 @@ pub fn Error.message(e: Error) -> str {
         .AtFrame { frame, input, unit, error } => "frame $frame at ${mm(input)} ${unit.input_name()}: ${error.message()}",
 
         .NotText => "not UTF-8 text",
-        .UnknownStatement { word } => "unknown statement $word",
+        .FileTooLarge { mib } => "the file has more than $mib MiB",
+        .UnknownStatement { word } => "unknown statement ${brief(word)}",
         .Form { statement } => "expected ${statement.form()}",
         .TooLate { statement } => "${statement.name()} ${statement.stage().deadline()}",
         .InsidePart { statement, part } => "${statement.name()} cannot stand inside $part: finish the part with extrude first",
         .OutsidePart { statement } => "${statement.name()} belongs between part and extrude",
-        .Unknown { kind, name } => "unknown ${kind.name()} $name",
+        .Unknown { kind, name } => "unknown ${kind.name()} ${brief(name)}",
         .Duplicate { kind, name } => "duplicate ${kind.name()} $name",
-        .BadName { word } => "$word is not a name: use a letter, then letters, digits or underscores",
-        .Expression { text, at, problem } => "$text: at byte $at: ${problem.message()}",
+        .BadName { word } => "${brief(word)} is not a name: use a letter, then letters, digits or underscores, 64 at most",
+        .Expression { text, at, problem } => "${brief(text)}: at byte $at: ${problem.message()}",
         .NotWhole { text } => "$text: expected a whole number",
-        .UnknownRelation { word } => "$word is not one of < <= == != >= >",
+        .UnknownRelation { word } => "${brief(word)} is not one of < <= == != >= >",
         .Requirement { message, left, relation, right } => "$message (${mm(left)} ${relation.name()} ${mm(right)})",
         .SettingTwice { name } => "$name is set twice",
         .UnfinishedPart { part } => "$part has no extrude",
@@ -222,7 +222,7 @@ pub fn Error.message(e: Error) -> str {
         .SecondDesign => "the design has a name already",
         .SecondMaterial => "the part has a material already",
         .BadDensity => "a density must be positive",
-        .BadColor { word } => "$word is not a color of six hexadecimal digits",
+        .BadColor { word } => "${brief(word)} is not a color of six hexadecimal digits",
         .TooManyDatums => "a part has at most ${MAX_DATUMS - 1} datums",
 
         .SecondOutline => "the part has an outline already",
@@ -276,7 +276,7 @@ pub fn Error.message(e: Error) -> str {
         .AssemblyTooLarge => "an assembly has at most $MAX_INSTANCES instances and $MAX_TRIANGLES triangles",
         .SameInstance => "name two different instances",
         .RotationCollapses => "this rotation collapses a triangle on the micron grid",
-        .UnknownBranch { word } => "$word is neither forward nor backward",
+        .UnknownBranch { word } => "${brief(word)} is neither forward nor backward",
         .BadRail => "a rail needs a positive reach and stops in order",
         .OutOfReach => "the pin is out of reach of the rail",
         .PastStop { travel, low, high } => "travel ${mm(travel)} mm exceeds the stops ${mm(low)}..${mm(high)}",
@@ -289,7 +289,7 @@ pub fn Error.message(e: Error) -> str {
 
         .TooManyMotors => "an assembly has at most $MAX_MOTORS motors",
         .MotorCount { motors } => "the model has $motors motors: name a value for each",
-        .UnknownUnit { word } => "$word is not a unit: use deg, s or min",
+        .UnknownUnit { word } => "${brief(word)} is not a unit: use deg, s or min",
         .BadMotorRange { name } => "motor $name needs low < high and a value between them",
         .MotorOutOfRange { name, low, high, unit } => "motor $name is out of its range ${mm(low)} to ${mm(high)} ${unit.input_name()}",
         .UnusedMotor { name } => "motor $name drives nothing",
@@ -313,7 +313,7 @@ pub fn Error.message(e: Error) -> str {
         .PlaneMisses => "the plane misses the assembly",
         .ViewTooThin => "a view would be thinner than the lines of the drawing",
         .TooManyOnPlate => "a plate shows at most 12 instances",
-        .NameTooLong { name, limit } => "$name has more than the $limit letters that fit this sheet",
+        .NameTooLong { name, limit } => "$name is longer than the $limit letters that fit a drawing",
 
         .BadBoard => "a board needs a usable area, and a gap and margin of at least zero",
         .BlankTooLarge { width, height } => "a blank of ${mm(width)} x ${mm(height)} mm is too large for the board",
@@ -332,6 +332,10 @@ pub fn Error.message(e: Error) -> str {
         .NotAPrism { why } => why.message(),
         .RecoveryDiffers => "the recovered model differs from the mesh",
     }
+}
+
+priv fn brief(text: str) -> str {
+    if text.len() <= LONGEST_EXPRESSION { text.clone() } else { "${text[..text.floor_char_boundary(LONGEST_EXPRESSION)]}..." }
 }
 
 priv fn Stage.deadline(stage: Stage) -> str {

@@ -31,7 +31,7 @@ impl cli.Value for Named {
     fn kind() -> cli.Kind { .One }
 
     fn read(move texts: Vec<str>) -> Named fails { cli.ValueError } {
-        let path = cli.internal.last(texts)
+        let path = texts.pop() ?? ""
         let extension = std.text.ascii_lower_str(std.path.extension(path) ?? "")
         let name = if extension == "stp" { "step" } else { extension }
         let format = rivet.files.Format.from_name(name) ?? fail cli.ValueError { text: path, expected: ENDINGS }
@@ -272,18 +272,18 @@ pub enum Command {
     }
     @cli.Command(help: "Measure an STL file and check that it is closed")
     Inspect {
-        @cli.Command(positional: true, help: "STL file, text or binary")
+        @cli.Command(positional: true, help: "STL file, text or binary, or - for standard input")
         mesh: str
     }
     @cli.Command(help: "Turn all triangles of an STL file outwards")
     Orient {
-        @cli.Command(positional: true, help: "STL file, text or binary")
+        @cli.Command(positional: true, help: "STL file, text or binary, or - for standard input")
         mesh: str
         target: Target
     }
     @cli.Command(help: "Rebuild an editable model from an STL file of upright prisms")
     Recover {
-        @cli.Command(positional: true, help: "STL file, text or binary")
+        @cli.Command(positional: true, help: "STL file, text or binary, or - for standard input")
         mesh: str
         target: Target
     }
@@ -313,7 +313,7 @@ impl cli.Value for Length {
     fn kind() -> cli.Kind { .One }
 
     fn read(move texts: Vec<str>) -> Length fails { cli.ValueError } {
-        let text = cli.internal.last(texts)
+        let text = texts.pop() ?? ""
         Length { um: rivet.parse_length(text) ?? fail cli.ValueError { text, expected: "millimetres up to 1000 with at most three decimals" } }
     }
 

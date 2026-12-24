@@ -24,7 +24,7 @@ pub fn read(bytes: [u8]) -> Scan fails { rivet.Error } {
         if bytes[..PREAMBLE_BYTES].any({ byte => byte == 0 }) { fail .StlSize }
     }
     let text = std.text.from_utf8_slice(bytes) ?? fail .NotStl
-    read_ascii(text)?
+    read_ascii(move text)?
 }
 
 priv fn read_binary(bytes: [u8], count: u64) -> Scan fails { rivet.Error } {
@@ -51,9 +51,9 @@ priv struct Records {
     line: u64 = 0
 }
 
-priv fn read_ascii(text: str) -> Scan fails { rivet.Error } {
+priv fn read_ascii(move text: str) -> Scan fails { rivet.Error } {
     let scan = Scan { format: .Ascii }
-    let records = Records { text: text.clone() }
+    let records = Records { text }
     try {
         while records.next() is .Some(header) {
             if header[0] != "solid" { fail .StlRecord { expected: "solid" } }

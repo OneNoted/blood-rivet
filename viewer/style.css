@@ -51,8 +51,8 @@ header, footer, nav, .row, .group, #toolbar, #motion {
 }
 header, footer, nav { background: #111b25; flex: none }
 header { height: 60px; padding: 0 18px; border-bottom: 1px solid var(--rule) }
-header strong { font-size: 18px; white-space: nowrap; letter-spacing: -0.5px }
-header strong span { font-weight: 400; color: var(--muted) }
+header h1 { margin: 0; font-size: 18px; white-space: nowrap; letter-spacing: -0.5px }
+header h1 span { font-weight: 400; color: var(--muted) }
 .divider { width: 1px; align-self: stretch; margin: 16px 8px; background: var(--rule) }
 #project { font: 13px var(--mono); color: #c3d0db }
 .elide { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
@@ -173,8 +173,8 @@ nav { display: none }
 }
 @media (max-width: 640px) {
     header { height: 46px; gap: 4px; padding: 0 8px }
-    header strong { font-size: 16px }
-    header strong span, header .divider, #project { display: none }
+    header h1 { font-size: 16px }
+    header h1 span, header .divider, #project { display: none }
     header button, header button.primary { padding: 6px; font-size: 12px }
     header button.icon { padding-inline: 3px }
     .logo { width: 24px }

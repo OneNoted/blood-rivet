@@ -162,8 +162,8 @@ export function clippedBodies(assembly, hidden, explode, cut) {
 }
 
 export class Viewport {
-    constructor(canvas) {
-        this.canvas = canvas;
+    constructor(canvas, {backdrop = drawBackground, overlay = drawOverlay, pixels = 2200000} = {}) {
+        Object.assign(this, {canvas, backdrop, overlay, pixels});
         this.context = canvas.getContext("2d");
         this.camera = new Camera();
         this.hidden = new Set();
@@ -192,7 +192,7 @@ export class Viewport {
     draw(assembly) {
         const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
         if (!w || !h) return;
-        const r = Math.min(2, Math.max(0.6, Math.sqrt(2200000 / (w * h))));
+        const r = Math.min(2, Math.max(0.6, Math.sqrt(this.pixels / (w * h))));
         const width = Math.round(w * r), height = Math.round(h * r);
         this.pixelRatio = r;
         if (this.canvas.width !== width || this.canvas.height !== height || !this.raster) {
@@ -208,7 +208,7 @@ export class Viewport {
         ctx.clearRect(0, 0, width, height);
         ctx.save();
         ctx.scale(r, r);
-        drawBackground(ctx, w, h, camera, this.grid);
+        this.backdrop(ctx, w, h, camera, this.grid, visible);
         ctx.restore();
         for (const {body, clipped, vertices} of visible) {
             const screen = vertices.map(p => {
@@ -227,7 +227,7 @@ export class Viewport {
         ctx.scale(r, r);
         drawTrail(ctx, this, assembly);
         if (assembly.scene.trail?.gauge) drawGauge(ctx, this, assembly);
-        drawOverlay(ctx, w, h, camera, visible, this.markers, this.selected);
+        this.overlay(ctx, w, h, camera, visible, this.markers, this.selected);
         ctx.restore();
     }
 }

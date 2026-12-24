@@ -86,7 +86,7 @@ pub struct Stock {
 @derive(cli.Command)
 @cli.Command(
     name: "rivet",
-    version: "rivet 0.14.0",
+    version: "rivet 0.15.0",
     about: "Model parts and assemblies in a text file, check that they fit, and export them",
     after_help: "Lengths are millimetres on a grid of 0.001 mm.\nAppend NAME=VALUE to change a parameter or move a motor.\nExit status: 0 fine, 2 refused, 3 file error, 4 the inspection found a problem.",
 )

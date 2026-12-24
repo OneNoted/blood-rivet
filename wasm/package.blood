@@ -1,6 +1,6 @@
 Package {
     name: "rivet.wasm"
-    version: "0.14.0"
+    version: "0.15.0"
     caps: []
     deps: [Dep { name: "rivet", caps: [] }]
     ffi: Ffi { symbols: ["rivet_*"] }

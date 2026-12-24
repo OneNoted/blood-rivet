@@ -7,7 +7,7 @@ import {setTimeout as sleep} from "node:timers/promises";
 const FLAGS = ["--headless=new", "--remote-debugging-port=0", "--disable-extensions", "--no-first-run", "--hide-scrollbars",
     "--disable-background-timer-throttling", "--disable-renderer-backgrounding"];
 
-export async function openBrowser() {
+export async function openBrowser(home = "file:") {
     const profile = mkdtempSync(join(tmpdir(), "rivet-"));
     const child = spawn(process.env.CHROMIUM ?? "chromium", [...FLAGS, "--user-data-dir=" + profile, "about:blank"], {stdio: "ignore"});
     const portFile = join(profile, "DevToolsActivePort");
@@ -29,7 +29,7 @@ export async function openBrowser() {
         }
         if (method === "Runtime.exceptionThrown") problems.push(params.exceptionDetails.exception?.description ?? params.exceptionDetails.text);
         if (method === "Log.entryAdded" && params.entry.level === "error") problems.push(params.entry.text);
-        if (method === "Network.requestWillBeSent" && /^(https?|wss?):/.test(params.request.url)) problems.push("request to " + params.request.url);
+        if (method === "Network.requestWillBeSent" && /^(https?|wss?):/.test(params.request.url) && !params.request.url.startsWith(home)) problems.push("request to " + params.request.url);
     };
     const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
         waiting.set(++count, {resolve, reject});

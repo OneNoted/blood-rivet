@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Parametric CAD from a text file, in your browser: Rivet</title>
+<meta name="description" content="Change a tooth count and watch the gears rebuild while they turn. Rivet makes 3D parts and assemblies from text and saves STL, STEP and DXF.">
+<link rel="canonical" href="https://onenoted.github.io/blood-rivet/">
+<meta name="theme-color" content="#73d7c6">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Rivet">
+<meta property="og:title" content="Parametric CAD from a text file, in your browser: Rivet">
+<meta property="og:description" content="Change a tooth count and watch the gears rebuild while they turn. Rivet makes 3D parts and assemblies from text and saves STL, STEP and DXF.">
+<meta property="og:url" content="https://onenoted.github.io/blood-rivet/">
+<meta property="og:image" content="https://onenoted.github.io/blood-rivet/card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A steel pinion with 20 teeth driving a brass wheel with 45 teeth, with the shaft distance drawn above them and the text file beside them">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="touch.png">
+<link rel="stylesheet" href="style.css">
+<link rel="preload" href="fonts/anybody.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/martian-mono.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="rivet.wasm" as="fetch" crossorigin>
+<link rel="modulepreload" href="viewer/assembly.js">
+<link rel="modulepreload" href="viewer/engine.js">
+<link rel="modulepreload" href="viewer/render.js">
+<script type="module" src="bench.js"></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://onenoted.github.io/blood-rivet/#app",
+      "name": "Rivet",
+      "description": "Parametric solid modeler that builds parts and moving assemblies from a text file, checks clearances and writes STL, STEP, OBJ, DXF and drawings.",
+      "url": "https://onenoted.github.io/blood-rivet/",
+      "image": "https://onenoted.github.io/blood-rivet/card.png",
+      "applicationCategory": "DesignApplication",
+      "applicationSubCategory": "Computer-aided design",
+      "operatingSystem": "Any with a web browser; Linux and macOS for the command line",
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+    },
+    {
+      "@type": "SoftwareSourceCode",
+      "name": "Rivet",
+      "codeRepository": "https://github.com/OneNoted/blood-rivet",
+      "programmingLanguage": "Blood",
+      "runtimePlatform": "WebAssembly",
+      "targetProduct": { "@id": "https://onenoted.github.io/blood-rivet/#app" }
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<header class="top">
+    <a class="name" href="./">
+        <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 1 29 8.5v15L16 31 3 23.5v-15Z"/><path class="hole" d="m9 12 7-4 7 4v8l-7 4-7-4Z"/><circle cx="16" cy="16" r="3"/></svg>
+        Rivet
+    </a>
+    <nav aria-label="Main">
+        <a href="studio/">Studio</a>
+        <a href="#install">Install</a>
+        <a href="https://github.com/OneNoted/blood-rivet/tree/main/docs">Docs</a>
+        <a href="https://github.com/OneNoted/blood-rivet">Source</a>
+    </nav>
+</header>
+<main>
+<section class="bench">
+    <div class="intro">
+        <h1>Parametric CAD from a text file</h1>
+        <p>Rivet builds solid parts and moving assemblies from the lines below. Change a tooth count, and the gears are rebuilt while they turn.</p>
+    </div>
+    <div id="stage">
+        <div id="tabs" role="group" aria-label="Example model">
+            <button type="button" value="gears" aria-pressed="true">Gear pair</button>
+            <button type="button" value="ram" aria-pressed="false">Press</button>
+            <button type="button" value="meridian" aria-pressed="false">Clock</button>
+            <button type="button" value="handwheel" aria-pressed="false">Handwheel</button>
+        </div>
+        <img id="still" src="gears.webp" width="1000" height="609" alt="A steel pinion with 20 teeth meshing with a brass wheel with 45 teeth and five spokes">
+        <canvas id="model" tabindex="0" role="img" aria-label="The model in 3D. Drag it or use the arrow keys to look from another side."></canvas>
+        <svg id="annotations" aria-hidden="true">
+            <defs><marker id="tip" viewBox="0 0 12 8" refX="11" refY="4" markerWidth="11" markerHeight="8" orient="auto-start-reverse"><path d="M0 1 12 4 0 7Z"/></marker></defs>
+            <g id="span" hidden><path id="axes"/><path id="across" marker-start="url(#tip)" marker-end="url(#tip)"/><text id="distance" text-anchor="middle"></text></g>
+            <g id="leaders"></g>
+        </svg>
+        <p id="refused" aria-hidden="true" hidden></p>
+        <div id="grips"><output id="ratio" hidden></output></div>
+        <div id="tools">
+            <button type="button" id="play">Pause</button>
+            <span class="save">Save
+                <button type="button" data-save="stl">STL</button>
+                <button type="button" data-save="step">STEP</button>
+                <button type="button" data-save="obj">OBJ</button>
+            </span>
+            <a id="studio" href="studio/">Open in the studio</a>
+        </div>
+    </div>
+    <div class="source">
+        <div class="bar">
+            <button type="button" id="edit" aria-pressed="false">Edit as text</button>
+            <button type="button" id="again">Start over</button>
+        </div>
+        <div id="file" role="group" tabindex="0" aria-label="The model file">@GEARS@</div>
+        <textarea id="text" hidden spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="The model file as text"></textarea>
+        <p id="report" role="status">This file is the whole model.</p>
+    </div>
+</section>
+
+<section class="run">
+    <div>
+        <h2>Run the motor and find the tight spot</h2>
+        <p>The studio turns this press through 121 positions and measures the gap between the ram and the anvil at each one. The rule asks for 5 mm. At the end of the stroke 4 mm are left, so 12 positions fail, and the curve on the left shows which.</p>
+        <p>You can also hide pieces, pull the layers apart, cut the assembly open at any height, measure between two points, undo, and save what you see.</p>
+        <ul>
+            <li><a href="studio/#ram">Open the press</a></li>
+            <li><a href="studio/#meridian">Open the clock with 23 pieces</a></li>
+            <li><a href="studio/#arm">Open the drafting arm</a></li>
+        </ul>
+        <p>Drop your own <code>.riv</code> file on it. Nothing is uploaded.</p>
+    </div>
+    <a class="shot" href="studio/#ram"><img src="press.webp" width="1440" height="900" loading="lazy" alt="Rivet Studio with the press: a bronze wheel, a blue rod and a brass ram on steel ways, a list of its pieces, the clearance curve and the dimensions"></a>
+</section>
+
+<section class="sheets">
+    <div class="lead">
+        <h2>Drawings and cutting plans from the same file</h2>
+        <p>The program writes A4 sheets that you can print at the scale they name. These three are made from the example files each time this page is built.</p>
+    </div>
+    <figure class="wide">
+        <a href="sheets/arm.svg"><img src="sheets/arm.svg" width="1188" height="840" loading="lazy" alt="Assembly drawing of the drafting arm: plan with dimensions, section A-A through the pivot, and a list of seven pieces"></a>
+        <figcaption>Assembly with a section and a parts list<code>rivet plate arm.riv arm.svg y 0</code></figcaption>
+    </figure>
+    <dl>
+        <div><dt>STEP</dt><dd>for other CAD programs: each part as a solid, with name, colour, material and place in the assembly</dd></div>
+        <div><dt>STL</dt><dd>for 3D printers, binary or text</dd></div>
+        <div><dt>DXF, SVG</dt><dd>for laser cutters: outlines at full size, inner cuts before outer ones</dd></div>
+        <div><dt>OBJ</dt><dd>for renderers, one named object for each piece</dd></div>
+        <div><dt>HTML</dt><dd>the studio with your model inside, in one file that works offline</dd></div>
+    </dl>
+    <figure>
+        <a href="sheets/board.svg"><img src="sheets/board.svg" width="1188" height="840" loading="lazy" alt="Cutting plan: six gears nested on a board of 270 by 145 mm, each with its number and position"></a>
+        <figcaption>Six gears on one board, 38% of it used<code>rivet map reducer.riv pick.svg 1 270 145 2 4 --sets 3</code></figcaption>
+    </figure>
+    <figure>
+        <a href="sheets/stroke.svg"><img src="sheets/stroke.svg" width="1188" height="840" loading="lazy" alt="Diagram of the press over one turn: position of the ram and pressure angle of the rod"></a>
+        <figcaption>Stroke and pressure angle of the press<code>rivet diagram ram.riv stroke.svg turn 90 carriage</code></figcaption>
+    </figure>
+</section>
+
+<section class="words">
+    <h2>The language has 26 words</h2>
+    <p>One instruction on each line, lengths in millimetres. A number can be an expression of the names above it.</p>
+    <dl>
+        <div><dt>param let require</dt><dd>Name a dimension, derive another from it, and say what must hold. If it doesn't, your own sentence is the error message.</dd></div>
+        <div><dt>part point circle capsule gear extrude</dt><dd>Draw an outline and pull it up to its thickness. Gears have involute flanks at 20 degrees.</dd></div>
+        <div><dt>bore slot bolts windows ticks hole</dt><dd>Cut through it: single holes, bolt circles, spokes, rounded slots, dial marks, or any polygon.</dd></div>
+        <div><dt>place mate slider span datum</dt><dd>Put parts together by coordinates or by naming two points that meet. Rivet works out sliders and connecting rods.</dd></div>
+        <div><dt>motor drive couple</dt><dd>Turn a part, and let its gear turn the next one at the ratio of the teeth.</dd></div>
+        <div><dt>design material use</dt><dd>Name the design, and give a part density and colour, so that it can be weighed.</dd></div>
+    </dl>
+    <p><a href="https://github.com/OneNoted/blood-rivet/blob/main/docs/reference.md">Read the reference</a>, or <a href="https://github.com/OneNoted/blood-rivet/tree/main/examples">start from one of the eleven examples</a>.</p>
+</section>
+
+<section class="install" id="install">
+    <div>
+        <h2>On your own machine</h2>
+        <p>The <a href="https://github.com/OneNoted/blood-rivet/releases/latest">latest release</a> has programs for Linux on x86-64 and ARM, and for macOS on Apple silicon. Unpack the archive and run <code>rivet/rivet --help</code>.</p>
+        <p>To build it you need Clang and <a href="https://blood-lang.org">Blood</a>:</p>
+        <pre tabindex="0">curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
+sh install.sh
+export PATH="$HOME/.blood/bin:$PATH"
+git clone https://github.com/OneNoted/blood-rivet
+cd blood-rivet
+mkdir -p build
+blood build -o build/rivet</pre>
+    </div>
+    <div>
+        <h3>A first session</h3>
+        <pre tabindex="0"><b>$ build/rivet export examples/gears.riv gears.step wheelTeeth=60</b>
+Saved gears.step
+<b>$ build/rivet mesh examples/gears.riv first second</b>
+driver=first follower=second ratio=-20/45
+center_mm=65.000000 nominal_mm=65.000000
+working_pressure_deg=20.000000 contact_ratio=1.646344
+backlash_mm=0.240000 phase_error_mm=0.000000
+root_clearance_mm=0.500000 face_width_mm=8.000 contact=apart
+<b>$ build/rivet check examples/gears.riv wheelTeeth=20</b>
+rivet: examples/gears.riv: line 10: Leave room for the spokes (13.500 &gt; 14.000)
+<b>$ build/rivet view examples/ram.riv press.html --trail turn:120:rod:mid</b>
+Saved press.html</pre>
+    </div>
+</section>
+
+<section class="inside">
+    <div>
+        <h2>How it works</h2>
+        <p>Coordinates are whole micrometres. Whether two pieces touch or overlap is decided with integers, so the answer doesn't depend on rounding. Each outline is split into triangles, pulled up, and checked: every edge has two sides, and the number of holes is the number you asked for.</p>
+        <p>The program and this page run the same engine. It is written in <a href="https://blood-lang.org">Blood</a> and compiled to WebAssembly for the browser. In Blood, a function that touches files, the clock or the network has to say so, and the compiler checks it. The engine has no such function.</p>
+        <p>The picture is drawn without WebGL, by a small rasterizer on a plain canvas.</p>
+    </div>
+    <div>
+        <h2>What it can't do</h2>
+        <ul>
+            <li>Every part is a flat outline pulled straight up. There are no fillets, no turned shapes and no holes from the side.</li>
+            <li>Circles are polygons with as many sides as you ask for, in STEP and DXF too.</li>
+            <li>Motion is checked at the positions you ask for, at most 721 in a run, and not between them.</li>
+            <li>An assembly has at most 128 pieces and stays within one metre of the origin.</li>
+            <li>It knows nothing about strength, friction or tolerances. Blood is pre-alpha, and so is this.</li>
+        </ul>
+    </div>
+</section>
+</main>
+<footer>
+    <p><a href="https://github.com/OneNoted/blood-rivet">Source on GitHub</a> <a href="https://github.com/OneNoted/blood-rivet/tree/main/docs">Docs</a> <a href="https://github.com/OneNoted/blood-rivet/releases">Releases</a></p>
+    <p>If you like this: <a href="https://onenoted.github.io/blood-fulcrum/">Fulcrum</a> simulates machines with springs, collisions and motors. <a href="https://onenoted.github.io/blood-etch/">Etch</a> lays out circuit boards from a text file. <a href="https://onenoted.github.io/blood-farad/">Farad</a> simulates circuits. They belong to a <a href="https://github.com/OneNoted/blood-transfusions-boogaloo">collection of programs in Blood</a>.</p>
+</footer>
+</body>
+</html>

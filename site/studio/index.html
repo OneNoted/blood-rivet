@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Rivet Studio: move, measure and change a CAD assembly</title>
+<meta name="description" content="Open a gear train, a press or a clock in the browser, run its motor, look for collisions, change dimensions and save STL, STEP or OBJ.">
+<link rel="canonical" href="https://onenoted.github.io/blood-rivet/studio/">
+<meta name="theme-color" content="#111b25">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Rivet">
+<meta property="og:title" content="Rivet Studio: move, measure and change a CAD assembly">
+<meta property="og:description" content="Open a gear train, a press or a clock in the browser, run its motor, look for collisions, change dimensions and save STL, STEP or OBJ.">
+<meta property="og:url" content="https://onenoted.github.io/blood-rivet/studio/">
+<meta property="og:image" content="https://onenoted.github.io/blood-rivet/card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A steel pinion with 20 teeth driving a brass wheel with 45 teeth, with the shaft distance drawn above them and the text file beside them">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../touch.png">
+<link rel="stylesheet" href="../viewer/style.css">
+<link rel="stylesheet" href="shelf.css">
+<link rel="preload" href="../rivet.wasm" as="fetch" crossorigin>
+<script type="module" src="shelf.js"></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "Rivet Studio",
+  "description": "Viewer and editor for parametric parts and assemblies written as text.",
+  "url": "https://onenoted.github.io/blood-rivet/studio/",
+  "applicationCategory": "DesignApplication",
+  "operatingSystem": "Any with a web browser",
+  "browserRequirements": "Requires JavaScript and WebAssembly",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+}
+</script>
+</head>
+<body>
+<div id="shelf">
+    <a href="../">About Rivet</a>
+    <label>Model <select id="example"></select></label>
+    <label class="file">Open a .riv file<input id="own" type="file" accept=".riv,.txt,text/plain"></label>
+    <button type="button" id="link">Copy link</button>
+    <noscript>The studio needs JavaScript.</noscript>
+</div>
+@FRAME@
+</body>
+</html>

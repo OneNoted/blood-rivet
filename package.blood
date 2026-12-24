@@ -1,6 +1,6 @@
 Package {
     name: "rivet.cli"
-    version: "0.14.0"
+    version: "0.15.0"
     src: "cli"
     entry: "rivet.cli.main"
     deps: [Dep { name: "rivet", caps: [] }]

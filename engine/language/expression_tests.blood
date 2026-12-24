@@ -24,6 +24,11 @@ test "every step stays on the grid and within the work area" {
     assert trouble("2/(1-1)") == "2/(1-1): at byte 8: division by zero"
 }
 
+test "angles round to the nearest thousandth of a degree" {
+    let turns: [(str, i64); 5] = [("180-180/41", 175_610), ("-360/7", -51_429), ("360/-7", -51_429), ("0.001/2", 1), ("360/rib_1", 144_000)]
+    for (text, millidegrees) in turns { assert ribs().turn(text)?.millidegrees == millidegrees }
+}
+
 test "mistakes name their place" {
     for text in ["", "+", "24+", "a", "1..0", "(2", "4**2", "2a", "1)", "()", "2 4", "π"] { assert trouble(text).contains("at byte") }
     assert trouble("rib+1") == "rib+1: at byte 4: unknown name rib"

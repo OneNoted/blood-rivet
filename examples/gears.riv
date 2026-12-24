@@ -1,0 +1,33 @@
+design Gears
+param pinionTeeth 20
+param wheelTeeth 45
+param module 2
+param thickness 8
+param slack 0.12
+param spokes 5
+let centers module*(pinionTeeth+wheelTeeth)/2
+let rim module*(wheelTeeth/2-1.25)-4
+require rim > 14 Leave room for the spokes
+
+material steel 7.8 AFC7D2
+material brass 8.5 E4B458
+
+part pinion
+use steel
+gear 0 0 module pinionTeeth slack 6
+bore 0 0 5 32
+extrude thickness
+
+part wheel
+use brass
+gear 0 0 module wheelTeeth slack 6
+bore 0 0 5 32
+windows 0 0 11 rim spokes 360/spokes-16 24
+extrude thickness
+
+place first pinion 0 0 0
+place second wheel centers 0 0 180-180/wheelTeeth
+
+motor time 0 0 900 s
+drive first time 30 1
+couple first second

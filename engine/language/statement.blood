@@ -112,7 +112,7 @@ fn Line.name(mut line: Line) -> str fails { Error } {
 fn Line.length(mut line: Line, scope: Scope) -> i64 fails { Error } { scope.measure(line.word())? }
 
 fn Line.angle(mut line: Line, scope: Scope) -> Angle fails { Error } {
-    Angle { millidegrees: if line.more() { line.length(scope)? } else { 0 } }
+    if line.more() { scope.turn(line.word())? } else { Angle {} }
 }
 
 fn Line.whole(mut line: Line, scope: Scope) -> i64 fails { Error } {

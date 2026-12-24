@@ -141,7 +141,7 @@ priv fn Line.band(mut line: Line, scope: Scope) -> Band fails { Error } {
 
 priv fn Sketch.windows(mut sketch: Sketch, mut line: Line, scope: Scope) fails { Error } {
     let band = line.band(scope)?
-    let width = Angle { millidegrees: line.length(scope)? }
+    let width = line.angle(scope)?
     let segments = line.count(scope)?
     if width.millidegrees <= 0 || width.millidegrees * band.count.to_i64() >= FULL_TURN { fail .WindowWidth }
     if segments == 0 { fail .NoSegments }

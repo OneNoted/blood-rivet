@@ -7,7 +7,11 @@ let inner holeRadius+6
 let outer size-11
 require outer > inner Enlarge the wheel for this hub
 require opening*spokes < 360 Leave a web between cuts
+
+material iron 7.2 EE8164
+
 part handwheel
+use iron
 circle 0 0 size 96
 bore 0 0 holeRadius 32
 windows 0 0 inner outer spokes opening 12 30

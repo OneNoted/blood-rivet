@@ -9,8 +9,12 @@ pub fn Scope.defines(scope: Scope, name: str) -> bool { scope.values.contains(na
 
 fn Scope.define(mut scope: Scope, name: str, value: i64) { scope.values.insert(name.clone(), value) }
 
-pub fn Scope.measure(scope: Scope, text: str) -> i64 fails { Error } {
-    let reader = Reader { text: text.clone() }
+pub fn Scope.measure(scope: Scope, text: str) -> i64 fails { Error } { scope.evaluate(text, .Exact)? }
+
+pub fn Scope.turn(scope: Scope, text: str) -> Angle fails { Error } { Angle { millidegrees: scope.evaluate(text, .Nearest)? } }
+
+priv fn Scope.evaluate(scope: Scope, text: str, steps: Steps) -> i64 fails { Error } {
+    let reader = Reader { text: text.clone(), steps }
     if text.len() > LONGEST_EXPRESSION { fail reader.error(.TooLong) }
     let value = reader.sum(scope)?
     if reader.at < text.len() { fail reader.error(.Trailing) }
@@ -23,8 +27,12 @@ pub fn is_name(text: str) -> bool {
 
 priv fn in_name(c: u8) -> bool { std.text.is_ascii_alnum(c) || c == '_' }
 
+@derive(Copy)
+priv enum Steps { Exact, Nearest }
+
 priv struct Reader {
     text: str
+    steps: Steps
     at: u64 = 0
     depth: u64 = 0
 }
@@ -60,8 +68,8 @@ priv fn Reader.product(mut reader: Reader, scope: Scope) -> i64 fails { Error } 
         let factor = reader.atom(scope)?
         if sign == '/' && factor == 0 { fail reader.error(.DivisionByZero) }
         let (top, bottom): (i64, i64) = if sign == '*' { (value * factor, 1_000) } else { (value * 1_000, factor) }
-        if top % bottom != 0 { fail reader.error(.OffGrid) }
-        value = top / bottom
+        if top % bottom != 0 && reader.steps is .Exact { fail reader.error(.OffGrid) }
+        value = if bottom < 0 { quotient(-top, -bottom) } else { quotient(top, bottom) }
         reader.check(value)?
     }
 }

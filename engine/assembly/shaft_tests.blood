@@ -45,7 +45,7 @@ test "every way to miss a mesh has a name" {
 test "the length of contact follows the textbook formula" (seed: u64) {
     let random = std.rand.seeded(seed)
     let teeth = random.range_u64(30, 60)
-    let model = built("part a\ngear 0 0 2 20 0.12 6\nextrude 4\npart b\ngear 0 0 2 $teeth 0.12 6\nextrude 4\nplace one a 0 0 0\nplace two b ${20 + teeth} 0 0 180-180/$teeth", []) ?? return
+    let model = built("part a\ngear 0 0 2 20 0.12 6\nextrude 4\npart b\ngear 0 0 2 $teeth 0.12 6\nextrude 4\nplace one a 0 0 0\nplace two b ${20 + teeth} 0 0 180-180/$teeth", [])?
     let found = model.meshing(InstanceId { index: 0 }, InstanceId { index: 1 })?
     let pressure = std.f64.PI / 9.0
     let nominal = 20.0 + teeth.to_f64()

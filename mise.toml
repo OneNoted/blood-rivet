@@ -1,64 +1,15 @@
-[tools]
-rust = "1.96.1"
-python = "3.14.7"
-node = "26.13.1"
-
-[tools."cargo:AfkaraLP/transfusion"]
-version = "rev:543fb88ec255ab785ac9098b5693c81f5394a580"
-locked = true
-install_env = { TRANSFUSION_RUNTIME = "0", CARGO_BUILD_JOBS = "2", CARGO_NET_GIT_FETCH_WITH_CLI = "true" }
-
 [tasks.check]
-run = "transfusion check"
+description = "Type-check every package"
+run = "blood check"
+
+[tasks.lint]
+description = "Lint every package"
+run = "blood lint $(git ls-files '*.blood')"
 
 [tasks.test]
-depends = ["check"]
-run = "transfusion test"
+description = "Run every test"
+run = "blood test"
 
-[tasks.run]
-run = "transfusion run --"
-
-[tasks.proof]
-run = "python3 tools/proof.py"
-
-[tasks.blender]
-run = "python3 tools/blenderproof.py"
-
-[tasks.drawings]
-run = "python3 tools/drawing.py"
-
-[tasks.assembly]
-run = "python3 tools/assembly.py"
-
-[tasks.motion]
-run = "python3 tools/motion.py"
-
-[tasks.plates]
-run = "python3 tools/plates.py"
-
-[tasks.gears]
-run = "python3 tools/gears.py"
-
-[tasks.poses]
-run = "python3 tools/posecheck.py"
-
-[tasks.studio]
-run = "python3 tools/studio.py"
-
-[tasks.clock]
-run = "python3 tools/clock.py"
-
-[tasks.stl]
-run = "python3 tools/stlproof.py"
-
-[tasks.layout]
-run = "python3 tools/layout.py"
-
-[tasks.step]
-run = "python3 tools/step.py"
-
-[tasks.ram]
-run = "python3 tools/ram.py"
-
-[tasks.gauges]
-run = "python3 tools/gauges.py"
+[tasks.build]
+description = "Build the program as build/rivet"
+run = ["mkdir -p build", "blood build -o build/rivet"]

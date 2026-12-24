@@ -1,6 +1,7 @@
 namespace rivet
 
-copy struct VolumeSum { billions: i64 = 0, units: i64 = 0 }
+@derive(Copy)
+struct VolumeSum { billions: i64 = 0, units: i64 = 0 }
 
 fn add_volume(mut sum: VolumeSum, product: i64) {
     sum.billions += product / 1000000000
@@ -12,7 +13,8 @@ fn volume_value(sum: VolumeSum) -> f64 {
     high.to_f64() * 1000000000.0 + (sum.units % 1000000000).to_f64()
 }
 
-copy struct Shell {
+@derive(Copy)
+struct Shell {
     anchor: Point = Point {},
     faces: u64 = 0,
     area: f64 = 0.0,
@@ -69,6 +71,6 @@ fn inspect_file(path: str) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { std
     let bytes = std.sys.Fs.read(path)?
     let out = inspect(load_stl(bytes.view_of()))
     if out.problem != "" { std.sys.Stdio.eprintln("$path: ${out.problem}"); return 2u8 }
-    std.sys.Stdio.println(out.text)
+    say(out.text)?
     out.status
 }

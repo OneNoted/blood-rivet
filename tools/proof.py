@@ -9,7 +9,7 @@ from holes import patterns, perforated
 
 
 def run(*args, expected=0):
-    proc = subprocess.run(["transfusion", "run", "--", *args], capture_output=True, text=True)
+    proc = subprocess.run(["build/rivet", *args], capture_output=True, text=True)
     assert proc.returncode == expected, (args, proc)
     return proc.stdout
 

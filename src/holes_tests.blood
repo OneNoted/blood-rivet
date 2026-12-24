@@ -9,13 +9,13 @@ fn through_edges(mesh: Mesh) -> bool {
     let edges: Map<u64,bool> = Map.new()
     for f in mesh.faces {
         for key in [n * f.a + f.b, n * f.b + f.c, n * f.c + f.a] {
-            if edges.contains_key(key) { return false }
+            if edges.contains(key) { return false }
             edges.insert(key, true)
         }
     }
     for f in mesh.faces {
         for key in [n * f.b + f.a, n * f.c + f.b, n * f.a + f.c] {
-            if !edges.contains_key(key) { return false }
+            if !edges.contains(key) { return false }
         }
     }
     true
@@ -24,7 +24,7 @@ fn through_edges(mesh: Mesh) -> bool {
 test "hole walls face the void and preserve volume for either hole winding" {
     let inner = square(2, 2, 6)
     for i: u64 in 0..2 {
-        let path = if i == 0 { inner.clone() } else { [inner[3], inner[2], inner[1], inner[0]] }
+        let path: Vec<Point> = if i == 0 { inner.clone() } else { [inner[3], inner[2], inner[1], inner[0]] }
         let p = cut_profile(square(0, 0, 10), [Loop { points: path }])
         assert p.problem == "" && p.cap.len() == 8 && p.twice_area == 128
         let m = extrude(p, 5)
@@ -43,7 +43,7 @@ test "holes cannot meet or nest and must avoid a concave cutout" {
     let outer = square(0, 0, 50)
     let original = Loop { points: square(10, 10, 20) }
     for other in [square(15, 15, 4), square(20, 20, 20), square(30, 30, 5), square(30, 10, 5)] {
-        assert cut_profile(outer, [original, Loop { points: other.clone() }]).problem.contains("nest")
+        assert cut_profile(outer, [original.clone(), Loop { points: other.clone() }]).problem.contains("nest")
     }
     for h in [square(0, 0, 3), square(-1, 25, 2), square(-10, -10, 5)] {
         assert cut_profile(outer, [Loop { points: h.clone() }]).problem.contains("strictly")

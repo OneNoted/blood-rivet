@@ -1,6 +1,7 @@
 namespace rivet
 
-copy struct Gate { first: u64, end: u64, tip: u64 }
+@derive(Copy)
+struct Gate { first: u64, end: u64, tip: u64 }
 
 fn gate_order(shape: Profile) -> Vec<Gate> {
     let order: Vec<Gate> = []

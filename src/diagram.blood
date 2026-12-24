@@ -1,6 +1,7 @@
 namespace rivet
 
-copy struct Reading { input: i64, position: i64, pressure: i64, error: i64 }
+@derive(Copy)
+struct Reading { input: i64, position: i64, pressure: i64, error: i64 }
 
 struct Cycle {
     points: Vec<Reading> = [],

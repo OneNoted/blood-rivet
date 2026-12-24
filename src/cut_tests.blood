@@ -2,7 +2,7 @@ namespace rivet
 
 fn pierced() -> Part {
     let m = parse_model("part disk\ncircle -10 3 6 4\nbore -10 3 2 4\nextrude 1", [])
-    m.parts[0]
+    m.parts[0].clone()
 }
 
 test "SVG flips Y and reserves a half millimetre margin without scaling" {

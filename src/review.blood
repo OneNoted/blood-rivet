@@ -1,6 +1,7 @@
 namespace rivet
 
-copy struct Collision {
+@derive(Copy)
+struct Collision {
     first: u64,
     second: u64,
     start: u64,

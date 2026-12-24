@@ -1,6 +1,7 @@
 namespace rivet
 
-copy struct Patch { a: Point, b: Point, c: Point, box: Bounds }
+@derive(Copy)
+struct Patch { a: Point, b: Point, c: Point, box: Bounds }
 
 struct Footprint {
     box: Bounds,
@@ -41,7 +42,8 @@ fn separation_margin(a: Patch, b: Patch) -> i64 {
     smaller(smaller(first, second), furthest(a.c, a.a, b))
 }
 
-copy enum Contact { Apart, Touch, Face, Side, Overlap }
+@derive(Copy)
+enum Contact { Apart, Touch, Face, Side, Overlap }
 
 fn contact(a: Footprint, b: Footprint, depth: i64) -> Contact {
     if depth < 0 || separate(a.box, b.box) { return Contact.Apart }
@@ -76,7 +78,8 @@ fn contact_name(c: Contact) -> str {
     "apart"
 }
 
-copy struct Hit { first: u64, second: u64, kind: Contact, depth: i64 }
+@derive(Copy)
+struct Hit { first: u64, second: u64, kind: Contact, depth: i64 }
 
 fn contacts(model: Model) -> Vec<Hit> {
     let footprints: Vec<Footprint> = []

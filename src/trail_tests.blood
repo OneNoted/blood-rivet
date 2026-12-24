@@ -14,13 +14,13 @@ test "embedded track samples include the whole swept bounds and retain the curre
 
 test "reject misplaced and unresolved trail options before writing" {
     for spec in ["--trail=x:0:y:z", "--trail=x:1:y", "--trail=x:1.5:y:z", "--trail=x:1:y:0"] {
-        assert request(["scene", "in", "out", spec]).problem != ""
+        assert request(["scene", "in", "out", spec.clone()]).problem != ""
     }
     let valid = "--trail=swing:40:tool:tip"
-    assert request(["obj", "in", "out", valid]).problem != ""
-    assert request(["view", "in", "out", valid, valid]).problem != ""
-    assert request(["view", "in", "out", valid]).intervals == 40
-    assert produce(request(["scene", "in", "out", valid]), stack()).problem.contains("motor")
+    assert request(["obj", "in", "out", valid.clone()]).problem != ""
+    assert request(["view", "in", "out", valid.clone(), valid.clone()]).problem != ""
+    assert request(["view", "in", "out", valid.clone()]).intervals == 40
+    assert produce(request(["scene", "in", "out", valid.clone()]), stack()).problem.contains("motor")
 }
 
 test "travel reports the specific frame at which geometry leaves the workspace" {

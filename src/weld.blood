@@ -2,7 +2,8 @@ namespace rivet
 
 const FACET_LIMIT: u64 = 65536
 
-copy struct Vector { x: f64 = 0.0, y: f64 = 0.0, z: f64 = 0.0, valid: bool = true }
+@derive(Copy)
+struct Vector { x: f64 = 0.0, y: f64 = 0.0, z: f64 = 0.0, valid: bool = true }
 
 struct Soup {
     kind: str = "ascii",

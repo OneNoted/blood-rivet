@@ -1,7 +1,9 @@
 namespace rivet
 
-copy struct Pose { origin: Point = Point {}, angle: i64 = 0 }
-copy struct Spin { cosine: f64, sine: f64 }
+@derive(Copy)
+struct Pose { origin: Point = Point {}, angle: i64 = 0 }
+@derive(Copy)
+struct Spin { cosine: f64, sine: f64 }
 
 fn rotation(angle: i64) -> Spin {
     let a = ((angle % 360000) + 360000) % 360000

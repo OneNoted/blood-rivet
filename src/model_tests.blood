@@ -20,7 +20,7 @@ test "half units are retained for area and volume at either extreme" {
 
 test "unknown and repeated overrides never silently substitute" {
     for s in ["a", "x=3", "half=5", "w=1000.001", "w=2e3", "w=0.001"] {
-        assert parse_model(triangle_source(), [s]).problem != ""
+        assert parse_model(triangle_source(), [s.clone()]).problem != ""
     }
     assert parse_model(triangle_source(), ["w=3", "w=4"]).problem.contains("duplicate")
 }

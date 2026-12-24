@@ -1,6 +1,7 @@
 namespace rivet
 
-copy struct Coupling { driver: u64, follower: u64, line: u64 }
+@derive(Copy)
+struct Coupling { driver: u64, follower: u64, line: u64 }
 
 fn common_factor(a: i64, b: i64) -> i64 {
     let x = if a < 0 { -a } else { a }

@@ -72,7 +72,8 @@ fn step_product(mut file: Step, name: str, representation: u64) -> Product {
     Product { shape: shape, definition: definition, representation: representation }
 }
 
-copy struct Product { shape: u64 = 0, definition: u64 = 0, representation: u64 = 0 }
+@derive(Copy)
+struct Product { shape: u64 = 0, definition: u64 = 0, representation: u64 = 0 }
 
 fn step_definition(mut file: Step, part: Part) -> Product {
     let body = step_solid(mut file, part)

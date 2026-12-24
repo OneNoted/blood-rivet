@@ -1,11 +1,13 @@
 namespace rivet
 
-copy struct Run {
+@derive(Copy)
+struct Run {
     board: Board = Board { width: 0, height: 0 },
     sets: u64 = 1
 }
 
-copy struct Cut {
+@derive(Copy)
+struct Cut {
     part: u64,
     serial: u64,
     box: Blank,
@@ -113,7 +115,7 @@ fn nest_report(model: Model, run: Run) -> Output {
         for cut in batch.cuts {
             let p = model.parts[cut.part]
             let size = oriented(cut.box, cut.slot.rotated)
-            let angle = if cut.slot.rotated { 90 } else { 0 }
+            let angle: i64 = if cut.slot.rotated { 90 } else { 0 }
             text.push("\n${i + 1},${p.material.name},${mm(p.height)},${p.name},${cut.serial}")
             text.push(",${mm(cut.slot.x)},${mm(cut.slot.y)},$angle,${mm(size.w)},${mm(size.h)},$percent")
         }

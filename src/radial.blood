@@ -1,6 +1,7 @@
 namespace rivet
 
-copy struct Radial {
+@derive(Copy)
+struct Radial {
     center: Point,
     inner: i64,
     outer: i64,

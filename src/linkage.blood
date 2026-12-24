@@ -1,6 +1,7 @@
 namespace rivet
 
-copy struct Rail {
+@derive(Copy)
+struct Rail {
     reach: i64 = 0,
     low: i64 = 0,
     high: i64 = 0,

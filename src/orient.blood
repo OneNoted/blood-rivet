@@ -1,6 +1,7 @@
 namespace rivet
 
-copy struct Neighbor {
+@derive(Copy)
+struct Neighbor {
     index: u64 = 0,
     paired: bool = false,
     reverse: bool = false
@@ -111,7 +112,7 @@ fn orient_file(path: str, target: str) -> u8 needs { std.sys.Stdio, std.sys.Fs }
     let fixed = orient_mesh(data.mesh)
     let code = save(target, stl(fixed.mesh))?
     if code == 0u8 {
-        std.sys.Stdio.println("triangles=${fixed.mesh.faces.len()} flipped=${fixed.flips} normals=recomputed")
+        say("triangles=${fixed.mesh.faces.len()} flipped=${fixed.flips} normals=recomputed")?
     }
     code
 }

@@ -2,7 +2,8 @@ namespace rivet
 
 const LIMIT: i64 = 1000000i64
 
-copy struct Length {
+@derive(Copy)
+struct Length {
     valid: bool = false,
     um: i64 = 0
 }

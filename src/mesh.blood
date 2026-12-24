@@ -1,7 +1,9 @@
 namespace rivet
 
-copy struct Point { x: i64 = 0, y: i64 = 0, z: i64 = 0 }
-copy struct Face { a: u64, b: u64, c: u64 }
+@derive(Copy)
+struct Point { x: i64 = 0, y: i64 = 0, z: i64 = 0 }
+@derive(Copy)
+struct Face { a: u64, b: u64, c: u64 }
 
 struct Mesh {
     vertices: Vec<Point> = [],

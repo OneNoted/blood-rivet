@@ -49,8 +49,8 @@ test "embed a measured pair with an unrelated datum trail for later review" {
 test "reject missing and duplicate gauge controls" {
     let t = "--trail=spin:4:hub:tip"
     let g = "--gauge=tip:fence:1"
-    assert request(["view", "in", "out", g]).problem.contains("trail")
-    assert request(["view", "in", "out", t, g, g]).problem != ""
+    assert request(["view", "in", "out", g.clone()]).problem.contains("trail")
+    assert request(["view", "in", "out", t.clone(), g.clone(), g.clone()]).problem != ""
     assert request(["scene", "in", "out", t, "--gauge=a:b"]).problem != ""
     assert request(["check", "in", g]).problem != ""
 }

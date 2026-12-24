@@ -1,7 +1,9 @@
 namespace rivet
 
-copy struct Scale { n: i64 = 1, d: i64 = 1 }
-copy struct Sheet {
+@derive(Copy)
+struct Scale { n: i64 = 1, d: i64 = 1 }
+@derive(Copy)
+struct Sheet {
     box: Bounds,
     scale: Scale,
     left: i64, right: i64, top: i64, bottom: i64,

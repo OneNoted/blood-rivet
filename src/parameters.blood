@@ -35,7 +35,7 @@ fn overridden(mut params: Parameters, name: str, initial: i64, line: u64) -> i64
 fn define(mut params: Parameters, args: Vec<str>, line: u64) -> str {
     if args.len() != 3 || !identifier(args[1]) { return "expected ${args[0]} NAME EXPRESSION" }
     let name = args[1]
-    if params.values.contains_key(name) { return "duplicate dimension $name" }
+    if params.values.contains(name) { return "duplicate dimension $name" }
     let d = dimension(args[2], params.values)
     if d.problem != "" { return d.problem.clone() }
     let value = d.value

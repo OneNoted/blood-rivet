@@ -1,8 +1,10 @@
 namespace rivet
 
-copy enum Record { Header, FaceStart, Outer, VertexA, VertexB, VertexC, EndLoop, EndFacet }
+@derive(Copy)
+enum Record { Header, FaceStart, Outer, VertexA, VertexB, VertexC, EndLoop, EndFacet }
 
-copy struct Reader {
+@derive(Copy)
+struct Reader {
     state: Record = Record.Header,
     normal_hint: Vector = Vector {},
     pending: Face = Face { a: 0, b: 0, c: 0 }

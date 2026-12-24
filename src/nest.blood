@@ -1,6 +1,7 @@
 namespace rivet
 
-copy struct Board {
+@derive(Copy)
+struct Board {
     width: i64,
     height: i64,
     margin: i64 = 0,
@@ -8,9 +9,11 @@ copy struct Board {
     grain: bool = false
 }
 
-copy struct Blank { w: i64, h: i64 }
+@derive(Copy)
+struct Blank { w: i64, h: i64 }
 
-copy struct Slot {
+@derive(Copy)
+struct Slot {
     sheet: u64,
     x: i64,
     y: i64,
@@ -55,7 +58,8 @@ fn validate_pack(board: Board, boxes: Vec<Blank>, fit: Packing) -> str {
     ""
 }
 
-copy struct Region { sheet: u64, x: i64, y: i64, right: i64, top: i64 }
+@derive(Copy)
+struct Region { sheet: u64, x: i64, y: i64, right: i64, top: i64 }
 
 fn inside_region(a: Region, b: Region) -> bool {
     a.sheet == b.sheet && b.x <= a.x && b.y <= a.y && b.right >= a.right && b.top >= a.top
@@ -104,7 +108,8 @@ fn consume(free: Vec<Region>, used: Region) -> Vec<Region> {
     kept
 }
 
-copy struct Candidate {
+@derive(Copy)
+struct Candidate {
     slot: Slot = Slot { x: 0, y: 0, sheet: 0 },
     score: i64 = -1
 }

@@ -1,10 +1,13 @@
 namespace rivet
 
-copy enum Constraint { None, Slider, Span }
+@derive(Copy)
+enum Constraint { None, Slider, Span }
 
-copy struct Pivot { instance: u64 = 0, datum: u64 = 0 }
+@derive(Copy)
+struct Pivot { instance: u64 = 0, datum: u64 = 0 }
 
-copy struct Closure {
+@derive(Copy)
+struct Closure {
     kind: Constraint = Constraint.None,
     source: Pivot = Pivot {},
     target: Pivot = Pivot {},
@@ -25,7 +28,7 @@ fn read_pivot(model: Model, name: str, datum: str, mut pivot: Pivot) -> str {
 
 fn rail_options(mut c: Closure, args: Vec<str>, values: Map<str,i64>) -> str {
     if args[9] != "forward" && args[9] != "backward" { return "expected forward or backward branch" }
-    let dims = arguments([args[8], args[10], args[11]], 0, values)
+    let dims = arguments([args[8].clone(), args[10].clone(), args[11].clone()], 0, values)
     if dims.problem != "" { return dims.problem.clone() }
     let v = dims.values
     if v[0] <= 0 || v[1] > v[2] { return "expected positive reach and ordered rail stops" }

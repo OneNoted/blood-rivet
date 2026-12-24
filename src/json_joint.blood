@@ -7,7 +7,7 @@ fn json_closure(c: Closure) -> str {
     out.push(",\"target\":[${c.target.instance},${c.target.datum}],\"local\":${c.local}")
     if c.kind is Constraint.Slider {
         let r = c.rail
-        let sign = if r.positive { 1 } else { -1 }
+        let sign: i64 = if r.positive { 1 } else { -1 }
         out.push(",\"reach\":${r.reach},\"branch\":$sign,\"low\":${r.low},\"high\":${r.high}")
     } else {
         out.push(",\"end\":${c.end}")

@@ -1,6 +1,7 @@
 namespace rivet
 
-copy struct Gear {
+@derive(Copy)
+struct Gear {
     center: Point = Point {},
     size: i64 = 0,
     teeth: u64 = 0,
@@ -9,7 +10,8 @@ copy struct Gear {
     phase: i64 = 0
 }
 
-copy struct Wheel {
+@derive(Copy)
+struct Wheel {
     root: f64,
     base: f64,
     pitch: f64,
@@ -18,7 +20,8 @@ copy struct Wheel {
     step: f64
 }
 
-copy struct Knot { radius: f64, angle: f64 }
+@derive(Copy)
+struct Knot { radius: f64, angle: f64 }
 
 fn wheel(g: Gear) -> Wheel requires g.teeth > 0 && g.size > 0 {
     let count = g.teeth.to_f64()

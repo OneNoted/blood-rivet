@@ -10,7 +10,8 @@ struct Motor {
     line: u64
 }
 
-copy struct Drive {
+@derive(Copy)
+struct Drive {
     active: bool = false,
     motor: u64 = 0,
     numerator: i64 = 1,
@@ -41,11 +42,11 @@ fn define_motor(mut model: Model, args: Vec<str>, line: u64) -> str {
     let unit = if args.len() == 6 { args[5].clone() } else { "deg" }
     if unit != "deg" && unit != "s" && unit != "min" { return "motor unit must be deg, s or min" }
     let name = args[1]
-    if model.params.values.contains_key(name) || motor_index(model, name) < model.motors.len() {
+    if model.params.values.contains(name) || motor_index(model, name) < model.motors.len() {
         return "duplicate input $name"
     }
     if model.motors.len() >= 32 { return "assembly exceeds 32 motors" }
-    let dims = arguments([args[2], args[3], args[4]], 0, model.params.values)
+    let dims = arguments([args[2].clone(), args[3].clone(), args[4].clone()], 0, model.params.values)
     if dims.problem != "" { return dims.problem.clone() }
     let v = dims.values
     if v[1] >= v[2] || v[0] < v[1] || v[0] > v[2] { return "invalid motor range or default for $name" }

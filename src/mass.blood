@@ -1,6 +1,7 @@
 namespace rivet
 
-copy struct Mass {
+@derive(Copy)
+struct Mass {
     weight: f64 = 0.0,
     x: f64 = 0.0,
     y: f64 = 0.0,

@@ -1,6 +1,7 @@
 namespace rivet
 
-copy struct Sample { angle: i64, point: Pose }
+@derive(Copy)
+struct Sample { angle: i64, point: Pose }
 
 struct Trail {
     motor: u64,

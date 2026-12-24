@@ -2,7 +2,8 @@ namespace rivet
 
 struct Datum { name: str, pose: Pose = Pose {} }
 
-copy struct Joint {
+@derive(Copy)
+struct Joint {
     linked: bool = false,
     parent: u64 = 0,
     remote: u64 = 0,

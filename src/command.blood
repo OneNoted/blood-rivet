@@ -83,7 +83,7 @@ fn produce(job: Request, model: Model) -> Output {
 fn model_command(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
     let job = request(args)
     if job.problem != "" { std.sys.Stdio.eprintln(job.problem); return 2u8 }
-    let source = std.sys.Fs.read_text(job.input)?
+    let source = read_source(job.input)?
     let model = parse_model(source, job.overrides)
     let out = if job.command == "view" { studio(source, model, job)? } else { produce(job, model) }
     if out.problem != "" {
@@ -91,10 +91,10 @@ fn model_command(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails
         return 2u8
     }
     if job.output == "" {
-        std.sys.Stdio.println(out.text)
+        say(out.text)?
         return out.status
     }
     let code = save(job.output, out)?
-    if code == 0u8 { std.sys.Stdio.println(report(model)) }
+    if code == 0u8 { say(report(model))? }
     code
 }

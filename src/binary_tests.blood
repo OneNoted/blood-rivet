@@ -18,7 +18,7 @@ test "a solid prefix in an eighty-byte header does not imply text" {
     let label = "solid "
     for i: u64 in 0..label.len { out.bytes[i] = label.byte(i) }
     assert load_stl(out.bytes.view_of()).kind == "binary"
-    let text = std.text.to_bytes(imported_block())
+    let text = std.bytes.of_str(imported_block())
     assert load_stl(text.view_of()).kind == "ascii"
     out.bytes[80] = 15u8
     assert load_stl(out.bytes.view_of()).mesh.problem.contains("size")

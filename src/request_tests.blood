@@ -15,9 +15,9 @@ test "named parts share parameters and report their own local stock" {
 test "exports and sections select explicitly in a part library" {
     let m = pair_model()
     for cmd in ["stl", "cut", "draw", "dxf"] {
-        assert produce(request([cmd, "a", "out"]), m).problem.contains("--part")
-        assert produce(request([cmd, "a", "out", "--part=wrong"]), m).problem.contains("unknown part")
-        assert produce(request([cmd, "a", "out", "--part=right"]), m).text != ""
+        assert produce(request([cmd.clone(), "a", "out"]), m).problem.contains("--part")
+        assert produce(request([cmd.clone(), "a", "out", "--part=wrong"]), m).problem.contains("unknown part")
+        assert produce(request([cmd.clone(), "a", "out", "--part=right"]), m).text != ""
     }
     let job = request(["section", "a", "x", "0", "h=3", "--part=right"])
     assert job.overrides.len() == 1

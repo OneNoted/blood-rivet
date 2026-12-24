@@ -1,6 +1,7 @@
 namespace rivet
 
-copy struct Gauge {
+@derive(Copy)
+struct Gauge {
     a: Vector = Vector {},
     b: Vector = Vector {},
     plan2: f64 = 0.0,
@@ -9,7 +10,8 @@ copy struct Gauge {
     failed: bool = false
 }
 
-copy struct ProductParts { high: i64, low: i64 }
+@derive(Copy)
+struct ProductParts { high: i64, low: i64 }
 
 fn product_parts(a: i64, b: i64) -> ProductParts {
     let base: i64 = 100000000

@@ -1,6 +1,7 @@
 namespace rivet
 
-copy struct Corner { point: Point, location: u64, vertex: u64 }
+@derive(Copy)
+struct Corner { point: Point, location: u64, vertex: u64 }
 
 fn corner(mut file: Step, point: Point) -> Corner {
     let location = step_point(mut file, point)
@@ -61,12 +62,12 @@ fn wall_ring(mut file: Step, mut shell: ShellFaces, shape: Profile, height: i64,
         let b = straight_edge(mut file, upper[i], upper[j])
         low.push(a)
         high.push(directed_edge(mut file, b, true))
-        let loop: Vec<u64> = []
-        loop.push(directed_edge(mut file, a, true))
-        loop.push(directed_edge(mut file, rises[j], true))
-        loop.push(directed_edge(mut file, b, false))
-        loop.push(directed_edge(mut file, rises[i], false))
-        let bound = face_boundary(mut file, loop, true)
+        let ring_: Vec<u64> = []
+        ring_.push(directed_edge(mut file, a, true))
+        ring_.push(directed_edge(mut file, rises[j], true))
+        ring_.push(directed_edge(mut file, b, false))
+        ring_.push(directed_edge(mut file, rises[i], false))
+        let bound = face_boundary(mut file, ring_, true)
         let x = difference(lower[j].point, lower[i].point)
         shell.sides.push(planar_face(mut file, [bound], lower[i].location, xy(x.y, -x.x), x))
     }

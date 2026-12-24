@@ -29,7 +29,7 @@ test "track the datum with absolute coordinates at both limits" {
 
 test "invalid sampling requests stop before tracing" {
     for n in ["0", "-1", "3.5", "721", "x"] {
-        assert request(["sweep", "in", "alpha", n]).problem != ""
+        assert request(["sweep", "in", "alpha", n.clone()]).problem != ""
     }
     let m = parse_model(obstruction(), [])
     assert request(["track", "in", "alpha", "1", "arm"]).problem != ""

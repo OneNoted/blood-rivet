@@ -1,7 +1,9 @@
 namespace rivet
 
-copy struct Crossing { numerator: i64, denominator: i64 }
-copy struct Interval { start: Crossing, end: Crossing }
+@derive(Copy)
+struct Crossing { numerator: i64, denominator: i64 }
+@derive(Copy)
+struct Interval { start: Crossing, end: Crossing }
 
 fn project_section(p: Point, fixed_x: bool) -> Point {
     if fixed_x { return xy(p.y, p.x) }

@@ -43,7 +43,7 @@ fn recover_file(path: str, target: str) -> u8 needs { std.sys.Stdio, std.sys.Fs 
     let code = save(target, out)?
     if code == 0u8 {
         let count = out.text.split("\npart ").len() - 1
-        std.sys.Stdio.println("recovered=$count snapped_vertices=${data.snapped}")
+        say("recovered=$count snapped_vertices=${data.snapped}")?
     }
     code
 }

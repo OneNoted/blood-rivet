@@ -8,7 +8,8 @@ struct Topology {
     problem: str = ""
 }
 
-copy struct Star {
+@derive(Copy)
+struct Star {
     first: u64 = 0,
     degree: u64 = 0,
     shell: u64 = 0
@@ -21,7 +22,7 @@ struct Fans {
 
 fn link_face(mut graph: Fans, a: u64, b: u64, c: u64) -> bool {
     let edge = graph.stars.len() * a + b
-    if graph.links.contains_key(edge) { return false }
+    if graph.links.contains(edge) { return false }
     graph.links.insert(edge, c)
     graph.stars[a].first = b
     graph.stars[a].degree += 1

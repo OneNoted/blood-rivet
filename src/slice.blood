@@ -1,6 +1,7 @@
 namespace rivet
 
-copy struct Slab { instance: u64, span: Interval, bottom: i64, top: i64 }
+@derive(Copy)
+struct Slab { instance: u64, span: Interval, bottom: i64, top: i64 }
 
 fn world_profile(model: Model, item: Instance) -> Profile {
     let shape = model.parts[item.part].shape

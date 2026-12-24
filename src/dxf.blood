@@ -7,9 +7,9 @@ fn dxf_layer(name: str, color: u64) -> str {
 }
 
 fn dxf_header(bounds: Bounds) -> str {
-    let out = "0\nSECTION\n2\nHEADER\n9\n\$ACADVER\n1\nAC1009\n"
-    out.push("9\n\$INSUNITS\n70\n4\n9\n\$MEASUREMENT\n70\n1\n")
-    out.push("9\n\$EXTMIN\n${dxf_point(bounds.low)}9\n\$EXTMAX\n${dxf_point(bounds.high)}0\nENDSEC\n")
+    let out = "0\nSECTION\n2\nHEADER\n9\n$$ACADVER\n1\nAC1009\n"
+    out.push("9\n$$INSUNITS\n70\n4\n9\n$$MEASUREMENT\n70\n1\n")
+    out.push("9\n$$EXTMIN\n${dxf_point(bounds.low)}9\n$$EXTMAX\n${dxf_point(bounds.high)}0\nENDSEC\n")
     out.push("0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n70\n3\n")
     out.push(dxf_layer("0", 7))
     out.push(dxf_layer("INNER", 3))

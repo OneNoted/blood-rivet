@@ -24,53 +24,53 @@ fn dispatch() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { std
             let code = save(args[4], stl(billet(size)))?
             if code != 0u8 { return code }
         }
-        std.sys.Stdio.println(stock_report(size))
+        say(stock_report(size))?
         return 0u8
     }
-    std.sys.Stdio.println("usage: rivet COMMAND ...")
-    std.sys.Stdio.println("  inspect INPUT.stl")
-    std.sys.Stdio.println("  recover INPUT.stl OUTPUT.riv")
-    std.sys.Stdio.println("  orient INPUT.stl OUTPUT.stl")
-    std.sys.Stdio.println("  check INPUT.riv [NAME=VALUE ...]")
-    std.sys.Stdio.println("  mass INPUT.riv [--part=NAME] [NAME=VALUE ...]")
-    std.sys.Stdio.println("  map INPUT.riv OUT.svg NUMBER WIDTH HEIGHT GAP MARGIN [--page=N] [--grain] [--sets=N] [NAME=VALUE ...]")
-    std.sys.Stdio.println("  sheet INPUT.riv OUT.svg|OUT.dxf NUMBER WIDTH HEIGHT GAP MARGIN [--grain] [--sets=N] [NAME=VALUE ...]")
-    std.sys.Stdio.println("  nest INPUT.riv WIDTH HEIGHT GAP MARGIN [--grain] [--sets=N] [NAME=VALUE ...]")
-    std.sys.Stdio.println("  bom INPUT.riv [NAME=VALUE ...]")
-    std.sys.Stdio.println("  track INPUT.riv MOTOR INTERVALS INSTANCE DATUM [NAME=VALUE ...]")
-    std.sys.Stdio.println("  diagram INPUT.riv SHEET.svg MOTOR INTERVALS SLIDER [NAME=VALUE ...]")
-    std.sys.Stdio.println("  gauge INPUT.riv MOTOR INTERVALS FIRST SECOND MIN_GAP [NAME=VALUE ...]")
-    std.sys.Stdio.println("  stroke INPUT.riv MOTOR INTERVALS [NAME=VALUE ...]")
-    std.sys.Stdio.println("  sweep INPUT.riv MOTOR INTERVALS [NAME=VALUE ...]")
-    std.sys.Stdio.println("  datums INPUT.riv [NAME=VALUE ...]")
-    std.sys.Stdio.println("  train INPUT.riv [NAME=VALUE ...]")
-    std.sys.Stdio.println("  gears INPUT.riv [NAME=VALUE ...]")
-    std.sys.Stdio.println("  mesh INPUT.riv DRIVER FOLLOWER [NAME=VALUE ...]")
-    std.sys.Stdio.println("  gap INPUT.riv FIRST SECOND [NAME=VALUE ...]")
-    std.sys.Stdio.println("  clash INPUT.riv [NAME=VALUE ...]")
-    std.sys.Stdio.println("  placements INPUT.riv [NAME=VALUE ...]")
-    std.sys.Stdio.println("  view INPUT.riv VIEW.html [NAME=VALUE ...]  (includes editable source)")
-    std.sys.Stdio.println("  scene INPUT.riv OUTPUT.json [NAME=VALUE ...]")
-    std.sys.Stdio.println("    view and scene accept --trail=MOTOR:INTERVALS:INSTANCE:DATUM [--gauge=FIRST:SECOND:MIN_GAP]")
-    std.sys.Stdio.println("  plate INPUT.riv SHEET.svg x|y OFFSET [NAME=VALUE ...]")
-    std.sys.Stdio.println("  slice INPUT.riv x|y OFFSET [NAME=VALUE ...]")
-    std.sys.Stdio.println("  section INPUT.riv x|y OFFSET [NAME=VALUE ...]")
-    std.sys.Stdio.println("  step INPUT.riv OUTPUT.step [NAME=VALUE ...]")
-    std.sys.Stdio.println("  stl INPUT.riv OUTPUT.stl [NAME=VALUE ...]")
-    std.sys.Stdio.println("  bstl INPUT.riv OUTPUT.stl [NAME=VALUE ...]  (binary)")
-    std.sys.Stdio.println("  obj INPUT.riv OUTPUT.obj [NAME=VALUE ...]")
-    std.sys.Stdio.println("  draw INPUT.riv SHEET.svg [NAME=VALUE ...]")
-    std.sys.Stdio.println("  cut INPUT.riv OUTPUT.svg [NAME=VALUE ...]")
-    std.sys.Stdio.println("  dxf INPUT.riv OUTPUT.dxf [NAME=VALUE ...]")
-    std.sys.Stdio.println("  stock WIDTH DEPTH HEIGHT [OUTPUT.stl]")
-    std.sys.Stdio.println("Use --part=NAME to select a local part for section, step, stl, bstl, obj, draw, cut or dxf.")
-    std.sys.Stdio.println("STEP, STL and OBJ export all placements by default. Use --instance=NAME to isolate one.")
-    std.sys.Stdio.println("Dimensions use millimetres on a 0.001 mm grid.")
+    say("usage: rivet COMMAND ...")?
+    say("  inspect INPUT.stl")?
+    say("  recover INPUT.stl OUTPUT.riv")?
+    say("  orient INPUT.stl OUTPUT.stl")?
+    say("  check INPUT.riv [NAME=VALUE ...]")?
+    say("  mass INPUT.riv [--part=NAME] [NAME=VALUE ...]")?
+    say("  map INPUT.riv OUT.svg NUMBER WIDTH HEIGHT GAP MARGIN [--page=N] [--grain] [--sets=N] [NAME=VALUE ...]")?
+    say("  sheet INPUT.riv OUT.svg|OUT.dxf NUMBER WIDTH HEIGHT GAP MARGIN [--grain] [--sets=N] [NAME=VALUE ...]")?
+    say("  nest INPUT.riv WIDTH HEIGHT GAP MARGIN [--grain] [--sets=N] [NAME=VALUE ...]")?
+    say("  bom INPUT.riv [NAME=VALUE ...]")?
+    say("  track INPUT.riv MOTOR INTERVALS INSTANCE DATUM [NAME=VALUE ...]")?
+    say("  diagram INPUT.riv SHEET.svg MOTOR INTERVALS SLIDER [NAME=VALUE ...]")?
+    say("  gauge INPUT.riv MOTOR INTERVALS FIRST SECOND MIN_GAP [NAME=VALUE ...]")?
+    say("  stroke INPUT.riv MOTOR INTERVALS [NAME=VALUE ...]")?
+    say("  sweep INPUT.riv MOTOR INTERVALS [NAME=VALUE ...]")?
+    say("  datums INPUT.riv [NAME=VALUE ...]")?
+    say("  train INPUT.riv [NAME=VALUE ...]")?
+    say("  gears INPUT.riv [NAME=VALUE ...]")?
+    say("  mesh INPUT.riv DRIVER FOLLOWER [NAME=VALUE ...]")?
+    say("  gap INPUT.riv FIRST SECOND [NAME=VALUE ...]")?
+    say("  clash INPUT.riv [NAME=VALUE ...]")?
+    say("  placements INPUT.riv [NAME=VALUE ...]")?
+    say("  view INPUT.riv VIEW.html [NAME=VALUE ...]  (includes editable source)")?
+    say("  scene INPUT.riv OUTPUT.json [NAME=VALUE ...]")?
+    say("    view and scene accept --trail=MOTOR:INTERVALS:INSTANCE:DATUM [--gauge=FIRST:SECOND:MIN_GAP]")?
+    say("  plate INPUT.riv SHEET.svg x|y OFFSET [NAME=VALUE ...]")?
+    say("  slice INPUT.riv x|y OFFSET [NAME=VALUE ...]")?
+    say("  section INPUT.riv x|y OFFSET [NAME=VALUE ...]")?
+    say("  step INPUT.riv OUTPUT.step [NAME=VALUE ...]")?
+    say("  stl INPUT.riv OUTPUT.stl [NAME=VALUE ...]")?
+    say("  bstl INPUT.riv OUTPUT.stl [NAME=VALUE ...]  (binary)")?
+    say("  obj INPUT.riv OUTPUT.obj [NAME=VALUE ...]")?
+    say("  draw INPUT.riv SHEET.svg [NAME=VALUE ...]")?
+    say("  cut INPUT.riv OUTPUT.svg [NAME=VALUE ...]")?
+    say("  dxf INPUT.riv OUTPUT.dxf [NAME=VALUE ...]")?
+    say("  stock WIDTH DEPTH HEIGHT [OUTPUT.stl]")?
+    say("Use --part=NAME to select a local part for section, step, stl, bstl, obj, draw, cut or dxf.")?
+    say("STEP, STL and OBJ export all placements by default. Use --instance=NAME to isolate one.")?
+    say("Dimensions use millimetres on a 0.001 mm grid.")?
     if args.len() == 0 || (args.len() == 1 && args[0] == "--help") { 0u8 } else { 2u8 }
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.SystemStdio, std.sys.SystemEnv, std.sys.SystemFs } {
+    provide { std.sys.Host } {
         try { dispatch()? } catch {
             std.sys.IoError { path, kind } => { std.sys.Stdio.eprintln("$path: $kind"); 3u8 },
         }

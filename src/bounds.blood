@@ -1,6 +1,7 @@
 namespace rivet
 
-copy struct Bounds { low: Point, high: Point }
+@derive(Copy)
+struct Bounds { low: Point, high: Point }
 
 fn include_point(mut box: Bounds, p: Point) {
     if p.x < box.low.x { box.low.x = p.x }

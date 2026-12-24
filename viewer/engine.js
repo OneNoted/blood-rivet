@@ -12,6 +12,7 @@ export class Engine {
         return new Engine(instance.exports);
     }
     constructor(exports) {
+        exports.__wasm_call_ctors?.();
         this.exports = exports;
         this.session = exports.rivet_open();
     }
@@ -29,7 +30,12 @@ export class Engine {
         const text = new TextEncoder().encode(JSON.stringify(request));
         const size = lend(text.length, at => {
             new Uint8Array(memory.buffer, at, text.length).set(text);
-            return rivet_ask(this.session, at, text.length) >>> 0;
+            try {
+                return rivet_ask(this.session, at, text.length) >>> 0;
+            } catch {
+                this.session = this.exports.rivet_open();
+                throw new Refused({message: "Rivet cannot finish this model"});
+            }
         });
         return lend(Math.max(1, size), at => {
             rivet_reply(this.session, at, size);

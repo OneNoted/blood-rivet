@@ -12,7 +12,6 @@ const SWEEP_MILLISECONDS = 8000;
 export async function openStudio(engine, order) {
     const doc = new Assembly(engine, order);
     const view = new Viewport(el("model"));
-    const slug = doc.scene.design ?? doc.scene.instances[0].name;
     let pending = false;
     let gesture = null;
     let playing = false;
@@ -22,6 +21,7 @@ export async function openStudio(engine, order) {
     let complaint = "";
 
     const axis = () => el("motor").selectedIndex;
+    const slug = () => doc.scene.design ?? doc.scene.instances[0].name;
     const nameOf = id => doc.scene.instances[id].name;
 
     function paint() {
@@ -299,11 +299,6 @@ export async function openStudio(engine, order) {
     }
 
     function setupMotor() {
-        const {motors, trail} = doc.scene;
-        el("motion").hidden = !motors.length;
-        if (!motors.length) return;
-        el("motor").replaceChildren(...motors.map(m => new Option(m.name, m.name)));
-        el("motor").selectedIndex = trail?.motor ?? 0;
         el("motor").onchange = () => {
             endGesture();
             limitMotor();
@@ -334,36 +329,66 @@ export async function openStudio(engine, order) {
         };
     }
 
-    function setupMeasure() {
+    function begin() {
+        const {motors, trail} = doc.scene;
+        document.title = slug() + " · Rivet Studio";
+        el("project").textContent = slug();
+        el("motion").hidden = !motors.length;
+        el("motor").replaceChildren(...motors.map(m => new Option(m.name, m.name)));
+        el("motor").selectedIndex = trail?.motor ?? 0;
+        el("trail").hidden = !trail;
         for (const id of ["pointA", "pointB"]) {
             el(id).replaceChildren(...doc.bodies.flatMap(({item, part, index}) =>
                 part.datums.map((d, i) => new Option(item.name + " / " + d.name, index + "." + i))));
-            el(id).onchange = measure;
         }
         el("pointB").selectedIndex = Math.min(1, el("pointB").options.length - 1);
+        view.selected = -1;
+        view.hidden.clear();
+        rebuilt();
+        view.fit(doc);
+        view.draw(doc);
+    }
+
+    function open(source, watch = {}) {
+        endGesture();
+        complaint = "";
+        try {
+            doc.start(source, watch);
+            begin();
+        } catch (refused) {
+            complaint = refused.message;
+            update();
+        }
     }
 
     function setupFiles() {
         el("save").onclick = () => {
             endGesture();
-            saveAs(slug + ".riv", doc.text());
+            saveAs(slug() + ".riv", doc.text());
         };
         for (const format of ["stl", "step", "obj"]) {
             el(format).onclick = () => {
                 endGesture();
                 doc.pose();
                 const visible = doc.bodies.map(b => b.index).filter(i => !view.hidden.has(i));
-                saveAs(slug + "." + format, engine.export(format, visible), "application/octet-stream");
+                saveAs(slug() + "." + format, engine.export(format, visible), "application/octet-stream");
             };
         }
         el("image").onclick = () => {
             endGesture();
             view.draw(doc);
-            view.canvas.toBlob(blob => saveAs(slug + ".png", blob));
+            view.canvas.toBlob(blob => saveAs(slug() + ".png", blob));
         };
     }
 
     function setupPanels() {
+        el("pointA").onchange = el("pointB").onchange = measure;
+        el("stage").ondragover = event => event.preventDefault();
+        el("stage").ondrop = async event => {
+            event.preventDefault();
+            const file = event.dataTransfer.files[0];
+            if (file) open(await file.text());
+        };
         el("toggleTree").onclick = () => showPanel("treePanel");
         el("toggleDetails").onclick = () => showPanel("inspector");
         el("filter").oninput = tree;
@@ -397,18 +422,13 @@ export async function openStudio(engine, order) {
         };
     }
 
-    document.title = slug + " · Rivet Studio";
-    el("project").textContent = slug;
     setupMotor();
-    setupMeasure();
     setupFiles();
     setupPanels();
     setupCamera({view, doc, paint, jump, choose, showPanel, endGesture, travelBack});
-    rebuilt();
-    view.fit(doc);
-    view.draw(doc);
+    begin();
     document.body.dataset.ready = "true";
-    return {doc, view, engine};
+    return {doc, view, engine, open};
 }
 
 export async function startStudio() {

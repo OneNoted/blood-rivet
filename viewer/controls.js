@@ -28,7 +28,6 @@ export function setupCamera({view, doc, paint, jump, choose, showPanel, endGestu
         };
     }
     el("fit").onclick = fit;
-    el("trail").hidden = !doc.scene.trail;
     el("trail").onclick = () => {
         view.trails = !view.trails;
         el("trail").setAttribute("aria-pressed", String(view.trails));

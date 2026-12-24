@@ -44,16 +44,19 @@ function prepared(scene) {
 }
 
 export class Assembly {
-    constructor(engine, {source, trail, gauge}) {
+    constructor(engine, {source, ...watch}) {
         this.engine = engine;
-        this.watch = {trail, gauge};
+        this.start(source, watch);
+    }
+    start(source, watch) {
+        this.open(source, [], watch);
+        this.watch = watch;
         this.first = source;
         this.past = [];
         this.future = [];
-        this.open(source);
     }
-    open(source, changes = []) {
-        const built = this.engine.build(source, changes, this.watch);
+    open(source, changes = [], watch = this.watch) {
+        const built = this.engine.build(source, changes, watch);
         this.source = built.source;
         this.scene = prepared(built.scene);
         this.motors = this.scene.motors.map(m => m.value);

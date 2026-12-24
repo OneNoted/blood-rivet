@@ -161,6 +161,19 @@ try {
         const refused = ["stl", "step", "obj"].filter(format => !studio.engine.export(format, [0]).length);
         return {at: doc.bodies[0].pose[0], source: doc.text(), empty, motion: el("motion").hidden, refused};
     });
+    const dropped = await fork.evaluate(async sources => {
+        const {doc} = studio;
+        const el = id => document.getElementById(id);
+        const drop = async text => {
+            const dataTransfer = new DataTransfer();
+            dataTransfer.items.add(new File([text], "model.riv"));
+            el("stage").dispatchEvent(new DragEvent("drop", {dataTransfer, bubbles: true, cancelable: true}));
+            await new Promise(done => setTimeout(done, 100));
+            return [el("project").textContent, doc.bodies.length, el("motion").hidden, el("notice").textContent];
+        };
+        return [await drop(sources[0]), await drop("part x\nfrob"), await drop(sources[1])];
+    }, [readFileSync("examples/reducer.riv", "utf8"), readFileSync("examples/fork.riv", "utf8")]);
+    assert.deepEqual(dropped, [["Reducer", 2, false, ""], ["Reducer", 2, false, "line 2: unknown statement frob"], ["fork", 1, true, ""]]);
     assert(single.source.endsWith("place fork fork 22.123 0.000 0.000 0.000\n"));
     assert.deepEqual([single.at, single.empty, single.motion, single.refused], [22123, true, true, []]);
     if (pictures) writeFileSync(join(pictures, "fork.png"), await fork.picture());
@@ -179,7 +192,7 @@ try {
     assert.deepEqual(time, {shown: "02:25:00", moved: true, name: "Meridian"});
     if (pictures) writeFileSync(join(pictures, "meridian.png"), await clock.picture());
     assert.deepEqual(clock.problems, []);
-    console.log("Used 6 pages at 3 sizes: motion, clearance, collisions, dimensions, placement, undo and all files");
+    console.log("Used 6 pages at 3 sizes: motion, clearance, collisions, dimensions, placement, undo, all files and dropped models");
 } finally {
     await browser.close();
     rmSync(work, {recursive: true, force: true});

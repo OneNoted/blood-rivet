@@ -1,8 +1,8 @@
 # Rivet model reference
 
-A .riv file describes a part library and optionally an assembly. Start with [a fork](../examples/fork.riv), [a geared reducer](../examples/reducer.riv) or [a linkage](../examples/ram.riv). Use `mise run run -- check examples/fork.riv` to validate a design. The same reader runs before every export.
+A .riv file describes a part library and optionally an assembly. Start with [a fork](../examples/fork.riv), [a geared reducer](../examples/reducer.riv) or [a linkage](../examples/ram.riv). Use `rivet check examples/fork.riv` to validate a design. The same reader runs before every export.
 
-Each instruction occupies a line. Separate fields with whitespace and keep each expression in a single field. Names start with an ASCII letter, then use letters, digits or underscores, up to 64 characters. They are case sensitive. Square brackets here mark optional fields.
+Each instruction occupies a line. Lines that start with # are comments. Separate fields with whitespace and keep each expression in a single field. Names start with an ASCII letter, then use letters, digits or underscores, up to 64 characters. They are case sensitive. Square brackets here mark optional fields.
 
 ## Inputs
 
@@ -73,7 +73,7 @@ The motor count limit is 32. Sampling divides one range into 1 to 720 intervals 
 
 ## Export and status
 
-Run `mise run run -- --help` for the command list. Exporters create new files only. Use `--part=NAME` for local geometry. With placements, STEP, STL and OBJ default to the full assembly and support `--instance=ID`. The HTML viewer includes the editable source.
+Run `rivet --help` for the command list. Files are never overwritten unless you add `--replace`. `rivet export` takes the format from the file name: .stl, .obj, .step, .dxf or .svg. Use `--part NAME` for local geometry. With placements, STEP, STL and OBJ default to the full assembly and support `--instance NAME`. The page of `rivet view` holds the editable source and the engine that rebuilds it.
 
 | Exit | Meaning |
 | --- | --- |

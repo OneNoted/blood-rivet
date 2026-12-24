@@ -1,59 +1,53 @@
-# The rivet-1 interchange format
+# The rivet-2 interchange format
 
 ```sh
-mise run run -- scene examples/arm.riv arm.json --trail=swing:70:tool:pen
+rivet scene examples/arm.riv arm.json --trail swing:70:tool:pen
 ```
 
-The root object has `format` equal to `rivet-1` and `units` equal to `["um","mdeg"]`. Coordinates, lengths and angles are integers in micrometres and millidegrees. Source lines start at one. All other indices start at zero. Names follow the model identifier grammar. An application can load the JSON without access to the source file.
+The root object has `format` equal to `rivet-2`. Coordinates and lengths are integers in micrometres, angles are integers in millidegrees. Source lines start at one, all indices at zero. Names follow the model identifier grammar. An application can load the JSON without the source file.
 
-## Parts
+A point is `{"x","y","z"}`. A pose is `{"origin","angle"}`: rotate around Z, round X and Y to micrometres with halves away from zero, then add the origin.
 
-The `parts` array has an object per definition, including any unused parts. Use the following fields to rebuild each solid.
+## Model
 
 | Field | Meaning |
 | --- | --- |
-| name, line | Part identifier and opening declaration |
-| height | Positive extrusion height |
-| volume_mm3 | Decimal volume of one local part in cubic millimetres |
-| teeth | Number of teeth or zero for a plain profile |
-| vertices | Local `[x,y,z]` positions. The first half is the bottom profile and the second half repeats it at the top. |
-| faces | Outward triangles as three vertex indices |
-| bounds | Starts of the rings plus the end of the last ring. Ring zero is counterclockwise in plan, holes clockwise. Each closes implicitly. |
-| datums | Named local frames. Each record has a name and a pose. Index zero is the origin. |
+| design | Name of the design or null |
+| inputs | Parameters with name, line and value |
+| motors | Name, line, unit (`deg`, `s` or `min`), value, low and high, in thousandths of the unit |
+| parts | One record for each definition, also if it is unused |
+| instances | Placed parts in source order. A single part without placements gets one at the origin with line null. |
+| contacts | Pairs that touch or overlap in this pose: first, second, contact (`touch`, `face`, `side`, `overlap`) and depth, the shared height |
+| trail | Only with `--trail`, see below |
 
-## Poses and inputs
+## Parts
 
-`parameters` and `motors` contain records with a name, line and current value. Motors additionally have inclusive low and high limits. The `instances` array follows placement order. Each record has a name, line, part index, reference, pose, drive and mate. A single unplaced component gets a synthetic instance at line zero.
+| Field | Meaning |
+| --- | --- |
+| name, line, height | Identifier, opening line and extrusion height |
+| volume_mm3, grams | Volume in cubic millimetres and mass in grams, null without a material |
+| material | Name, density in thousandths of a gram per cubic centimetre and color as `#rrggbb`, or null |
+| teeth | Number of teeth, or null for a plain profile |
+| datums | Named local frames, each with a name and a pose. The first is the origin. |
+| rings | Starts of the rings plus the end of the last one. Ring zero is the outline and runs counterclockwise, holes run clockwise. |
+| vertices | Local points: the bottom profile, then the same profile at the top |
+| triangles | Outward triangles as vertex indices a, b and c |
 
-A pose is `[x,y,z,angle]`. Rotate around Z then translate. Round the rotated XY coordinates to nearest micrometres, with half units going away from zero. The exported pose includes active motor contributions. To reproduce a different pose, visit the instances in order.
+## Instances
 
-1. For a null drive the shift is zero. Otherwise the drive holds `[motorIndex,numerator,denominator]`. Multiply the motor value by this ratio and round to nearest millidegree, again with ties away from zero.
-2. With no mate, start from the reference pose and add the shift to its angle.
-3. Otherwise read `[parentIndex,remoteDatumIndex,localDatumIndex,offset]` from the mate. Transform the remote datum through the already posed parent. Add offset and shift to its world angle and subtract the local datum angle.
-4. Rotate the local datum position by the new angle and subtract this rounded vector from the world position of the remote datum. That difference is the new translation.
+Each instance has a name, line, part index, `joint`, `drive` and `place`.
 
-`contacts` contains only nonseparated pairs at the exported pose. Each record is `[firstInstance,secondInstance,classification,axialSpan]`. See the [contact classes](releases/v0.4.0.md).
+`place` is the solved position: a pose, and for linkages the travel along the guide, the residual in micrometres and whether the rail is tangent. A drive multiplies its motor by numerator / denominator, in degrees for each unit of the motor.
 
-## Optional trail
+The joint says how the pose follows from others, by `kind`. A socket is `{"instance","datum"}`.
 
-The trail object names motor, instance and datum by index. Each entry in samples is `[motorAngle,x,y,z,worldAngle]`. The box contains the world low and high XYZ corners over the sampled assembly positions. Each event is `[firstInstance,secondInstance,startFrame,endFrame,peakAxialSpan]` for one run of overlapping samples. Frame bounds are inclusive. The affected count includes each frame with any overlap once. These observations apply at the discrete angles in the export and with the other motors and placements unchanged.
+* `fixed`: stands `at` a pose.
+* `mate`: the datum `local` meets the socket `to`, turned by `twist`.
+* `slider`: the datum `local` moves along X of the socket `guide` and keeps the distance `rail.reach` to the socket `pin`. The guide position is x + √(reach² − y²) for the branch `forward` and x − √(reach² − y²) for `backward`, with the pin at (x, y) in the frame of the guide. `rail.low` and `rail.high` are its stops.
+* `span`: a bar whose datums `first` and `last` lie on the sockets `source` and `target`.
 
-## Names and stock
+## Trail
 
-The optional design identifier is empty for anonymous models. Motors have a unit of `deg`, `min` or `s`. The motor value, limits and first field of each trail sample count thousandths of that unit. An integer ratio multiplies the input by degrees per unit. Poses and joint offsets remain in millidegrees. The resolved drive on a coupled wheel includes the tooth-count ratio.
+`motor` and `socket` name what moves and what is followed. Each sample has a `frame` with index and input, and the pose of the datum. `bounds` holds the low and high corner of the assembly over all samples. A collision is a run of overlapping samples with first, second, start, end and its largest depth. `affected` counts the samples with any overlap.
 
-If a part has assigned stock, material contains its name, color is a six-digit RGB code prefixed by #, and mass_g gives the local stock weight in grams. Body placement leaves this mass unchanged.
-
-## Closed linkages
-
-If an instance has a `constraint`, solve that relation instead of taking its reference pose. Both `source` and `target` are pairs of instance index and datum index. Resolve each pair to the world pose of that datum. The `local` index belongs to the constrained part.
-
-For a `slider`, the source is the guide and the target supplies the pin. In guide coordinates let the planar target position be (x, y). The signed guide travel is x + branch × √(reach² − y²), where branch is 1 or −1. Round to micrometres, check the inclusive low and high stops, and move along guide X by this amount. Align the local frame with this point at the guide angle. The guide determines Z.
-
-For a `span`, rotate the vector from local to `end` into the direction from source to target in XY. Use the signed angle from the cross and dot products. Round to millidegrees, rotate the local point, and translate it onto the source. Check equal differences in Z and a planar length mismatch of at most two micrometres. The [linkage guide](releases/v0.13.0.md) explains residuals and branches.
-
-## Measured clearance
-
-With `--gauge`, the trail includes a gauge object. Its first and second fields index instances. The minimum field is the specified gap in micrometres. The closest field indexes the first minimum sample, favoring a failed reading on ties. Failures counts all samples outside tolerance.
-
-Every row in values corresponds to the same index in the trail samples. A row is `[gap,failed,contact,ax,ay,az,bx,by,bz]`. Gap and both witness points use micrometres and can contain fractions. The failed boolean records the unrounded comparison. The first point belongs to the first instance. For overlap the points coincide in the common volume. No penetration depth is implied.
+With `--gauge`, `gauge` holds first, second, the required `minimum`, the index of the `closest` sample, the number of `failures`, and one reading for each sample: the two closest points, their distance in plan, along Z (`axial`) and together (`gap`), the contact, and whether the gap is `short`.

@@ -33,12 +33,14 @@ const facts = () => {
 };
 
 try {
-    for (const [width, height] of [[1280, 800], [768, 1024], [390, 844], [360, 640]]) {
+    for (const [width, height] of [[1280, 800], [1024, 768], [970, 900], [880, 1100], [768, 1024], [390, 844], [360, 640]]) {
         const page = await browser.open(home, width, height);
         const seen = await page.evaluate(async () => {
             const wide = document.documentElement.scrollWidth > innerWidth;
             const grip = document.querySelector(".grip:last-child").getBoundingClientRect();
-            const facts = {wide, reachable: grip.bottom < innerHeight, models: []};
+            const [tabs, links] = ["#tabs", "nav"].map(name => document.querySelector(name).getBoundingClientRect());
+            const crossed = tabs.right > links.left && tabs.top < links.bottom;
+            const facts = {wide, crossed, cut: grip.right > innerWidth, reachable: grip.bottom < innerHeight, models: []};
             for (const tab of document.querySelectorAll("#tabs button")) {
                 tab.click();
                 await new Promise(done => setTimeout(done, 400));
@@ -46,7 +48,7 @@ try {
             }
             return facts;
         });
-        assert.deepEqual(seen, {wide: false, reachable: height > 700, models: [5596, 3840, 20032, 2216]}, `at ${width} pixels`);
+        assert.deepEqual(seen, {wide: false, crossed: false, cut: false, reachable: height > 700, models: [5596, 3840, 20032, 2216]}, `at ${width} pixels`);
         await page.close();
     }
 
@@ -97,7 +99,7 @@ try {
     const broken = await open("#model=" + encodeURIComponent(hostile));
     assert.deepEqual([broken.name, broken.safe, broken.notice.startsWith("This link is damaged")], ["Thistle", true, true]);
     assert.deepEqual(page.problems, []);
-    console.log("Used the site at 4 sizes: every example, steps, refused and hostile text, and links into the studio");
+    console.log("Used the site at 7 sizes: every example, steps, refused and hostile text, and links into the studio");
 } finally {
     await browser.close();
     server.close();

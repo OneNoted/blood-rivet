@@ -95,7 +95,7 @@ h1 { font-size: clamp(38px, 4vw, 58px) }
 #file b { font-weight: 400; color: var(--enamel) }
 #file div { padding-left: 2ch; text-indent: -2ch }
 #file .param { padding: 0; text-indent: 0; display: flex; align-items: center; height: 34px }
-#file .param span { flex: 1; overflow: hidden; text-overflow: ellipsis }
+#file .param span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 #file .param button { width: 34px; height: 30px; font: 400 20px/1 var(--mono); color: var(--enamel); border-radius: 4px }
 #file .param button:hover { background: #2f4657 }
 #file input { width: 76px; height: 28px; text-align: center; border: 0; border-radius: 4px; background: #2a3f4f; color: #fff; font-weight: 700 }
@@ -118,7 +118,8 @@ h1 { font-size: clamp(38px, 4vw, 58px) }
 #axes { stroke-dasharray: 14 4 3 4; stroke-width: 1.1 }
 #distance { fill: var(--ink); stroke: var(--enamel); stroke-width: 6; paint-order: stroke; font: 700 19px Anybody, system-ui, sans-serif }
 #refused { grid-area: 2 / 1; place-self: end center; z-index: 1; margin: 0 16px 14px; padding: 7px 14px; background: #8a1f17; color: #fff; border-radius: 6px; font-weight: 600 }
-#grips { display: flex; justify-content: center; align-items: center; gap: clamp(16px, 4vw, 56px); padding: 0 16px; position: relative }
+body:not([data-ready]) :is(#tabs, #tools, .bar) { visibility: hidden }
+#grips { min-height: 54px; display: flex; justify-content: center; align-items: center; gap: clamp(16px, 4vw, 56px); padding: 0 16px; position: relative }
 .grip { display: flex; align-items: center; height: 54px; padding-left: 16px; background: var(--ink); color: #fff; border-radius: 6px; font-weight: 600 }
 .grip button { width: 46px; height: 54px; font: 700 27px/1 var(--mono); color: var(--enamel) }
 .grip button:hover { background: var(--panel) }
@@ -127,7 +128,7 @@ h1 { font-size: clamp(38px, 4vw, 58px) }
 .grip output { min-width: 2.1ch; text-align: center; font-size: 25px; font-weight: 800; font-feature-settings: "tnum" }
 .grip small { font-size: 15px; padding-right: 14px; color: var(--quiet) }
 .grip small:empty { display: none }
-#ratio { font-size: 25px; font-weight: 800; font-feature-settings: "tnum"; min-width: 5.4ch; text-align: center }
+#ratio { font-size: 25px; font-weight: 800; font-feature-settings: "tnum"; min-width: 5.4ch; text-align: center; white-space: nowrap }
 #tools { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 6px 28px; padding: 18px 16px 22px; font-weight: 600 }
 #tools button { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; padding: 4px 0 }
 #tools button:hover { text-decoration-thickness: 3px }
@@ -135,7 +136,15 @@ h1 { font-size: clamp(38px, 4vw, 58px) }
 #play { min-width: 3.4em; text-align: left }
 .save button { margin-left: 9px }
 
-@media (max-width: 860px) {
+@media (max-width: 1180px) {
+    #stage { grid-template-rows: 112px minmax(0, 1fr) auto auto }
+    #tabs { align-self: end }
+    #grips { gap: 16px }
+    .grip small { display: none }
+    .grip { padding-right: 4px }
+    #file input { width: 58px }
+}
+@media (max-width: 960px) {
     .bench { height: auto; grid-template: auto auto auto / minmax(0, 1fr); grid-template-areas: "intro" "stage" "source" }
     .intro { padding: 78px var(--edge) 4px }
     #stage { grid-template-rows: auto clamp(280px, 78vw, 520px) auto auto }
@@ -147,7 +156,7 @@ h1 { font-size: clamp(38px, 4vw, 58px) }
 @media (max-width: 560px) {
     html { font-size: 16px }
     nav { font-size: 15px; gap: 14px }
-    #grips { gap: 10px; padding: 0 var(--edge); justify-content: space-between }
+    #grips { min-height: 70px; gap: 10px; padding: 0 var(--edge); justify-content: space-between }
     .grip { flex: 1; flex-wrap: wrap; height: auto; padding: 8px 0 0; justify-content: center; max-width: 160px }
     .grip span { width: 100%; text-align: center; margin: 0; line-height: 1.1 }
     .grip small { display: none }

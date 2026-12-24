@@ -1,0 +1,59 @@
+namespace rivet.files
+
+@derive(Copy, Eq, std.Enum, std.Json)
+@std.Json(rename_all: "snake_case")
+pub enum Format {
+    Stl
+    StlText
+    Obj
+    Step
+    Dxf
+    Svg
+}
+
+pub enum Subject {
+    Part { id: rivet.PartId }
+    Instances { ids: Vec<rivet.InstanceId> }
+}
+
+pub fn Subject.everything(model: rivet.Model) -> Subject fails { rivet.Error } {
+    if model.instances.is_empty() { .Part(model.only_part(.None)?) } else { .Instances(model.instance_ids()) }
+}
+
+pub fn Subject.named(model: rivet.Model, part: Option<str>, instance: Option<str>) -> Subject fails { rivet.Error } {
+    if instance is .Some(name) { return .Instances([model.find_instance(name)?]) }
+    if part.is_some() { .Part(model.only_part(part)?) } else { Subject.everything(model)? }
+}
+
+pub fn write(model: rivet.Model, subject: Subject, format: Format) -> Vec<u8> fails { rivet.Error } {
+    match subject {
+        .Part(id) => {
+            let part = model.part(id)
+            match format {
+                .Stl => rivet.stl.binary(part.mesh)?,
+                .StlText => std.bytes.of_str(rivet.stl.text(part.mesh)?),
+                .Obj => std.bytes.of_str(rivet.obj.part(part)),
+                .Step => std.bytes.of_str(rivet.step.part(part)),
+                .Dxf | .Svg => flat(rivet.cut.part(part), format)?,
+            }
+        },
+        .Instances(ids) => match format {
+            .Stl => rivet.stl.binary(model.mesh(ids))?,
+            .StlText => std.bytes.of_str(rivet.stl.text(model.mesh(ids))?),
+            .Obj => std.bytes.of_str(rivet.obj.assembly(model, ids)),
+            .Step => std.bytes.of_str(rivet.step.assembly(model, ids)),
+            .Dxf | .Svg => {
+                let part = if ids.len() == 1 { model.instance(ids[0]).part } else { model.only_part(.None)? }
+                flat(rivet.cut.part(model.part(part)), format)?
+            },
+        },
+    }
+}
+
+pub fn flat(outline: rivet.cut.Outline, format: Format) -> Vec<u8> fails { rivet.Error } {
+    match format {
+        .Dxf => std.bytes.of_str(outline.dxf()),
+        .Svg => std.bytes.of_str(outline.svg()),
+        _ => fail .NotFlat,
+    }
+}

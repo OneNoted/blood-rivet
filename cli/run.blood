@@ -19,7 +19,9 @@ pub fn run(command: Command) -> Verdict needs { std.sys.Fs, std.sys.Stdio } fail
         .Gauge { source, motion, pair, given } => show(gauging(open(source, given)?, motion, pair)?)?,
         .Nest { source, stock, given } => show(nest(open(source, given)?, stock)?)?,
         .Export { source, output, part, instance, ascii, replace, given } => {
-            write(output.path, replace, exported(open(source, given)?, output.format, part, instance, ascii)?)?
+            let built = open(source, given)?
+            let format = if ascii && output.format is .Stl { rivet.files.Format.StlText } else { output.format }
+            write(output.path, replace, rivet.files.write(built, rivet.files.Subject.named(built, part, instance)?, format)?, "")?
             .Fine
         },
         .Draw { source, target, part, given } => {
@@ -38,7 +40,7 @@ pub fn run(command: Command) -> Verdict needs { std.sys.Fs, std.sys.Stdio } fail
             let built = open(source, given)?
             let sheets = rivet.nest.plan(built, stock.board(), stock.sets)?
             let outline = rivet.cut.sheet(built, stock.board(), rivet.nest.numbered(sheets, number)?, number)
-            write(output.path, replace, std.bytes.of_str(flat(outline, output.format)?))?
+            write(output.path, replace, rivet.files.flat(outline, output.format)?, "")?
             .Fine
         },
         .Map { source, target, number, stock, page, given } => {
@@ -58,54 +60,13 @@ pub fn run(command: Command) -> Verdict needs { std.sys.Fs, std.sys.Stdio } fail
         .Inspect { mesh } => show(inspection(read_mesh(mesh)?)?)?,
         .Orient { mesh, target } => {
             let oriented = read_mesh(mesh)?.mesh.oriented()?
-            let _ = target.save(rivet.stl.text(oriented.mesh)?)?
-            target.note("triangles=${oriented.mesh.triangles.len()} flipped=${oriented.flipped}")
+            target.save_with_note(rivet.stl.text(oriented.mesh)?, "  triangles=${oriented.mesh.triangles.len()} flipped=${oriented.flipped}")?
         },
         .Recover { mesh, target } => {
             let scan = read_mesh(mesh)?
             let recovered = rivet.stl.recover(scan.mesh)?
-            let _ = target.save(recovered.source)?
-            target.note("solids=${recovered.solids} snapped_vertices=${scan.snapped}")
+            target.save_with_note(recovered.source, "  solids=${recovered.solids} snapped_vertices=${scan.snapped}")?
         },
         .Block { width, depth, height } => show(block(width, depth, height)?)?,
-    }
-}
-
-fn Target.note(target: Target, text: str) -> Verdict needs { std.sys.Stdio } {
-    std.sys.Stdio.eprintln("${target.output}: $text")
-    .Fine
-}
-
-fn exported(model: rivet.Model, format: Format, part: Option<str>, instance: Option<str>, ascii: bool) -> Vec<u8> fails { rivet.Error } {
-    let placed = part.is_none() && !model.instances.is_empty()
-    if format is .Dxf | .Svg {
-        let id = if instance is .Some(name) { model.instance(model.find_instance(name)?).part } else { model.only_part(part)? }
-        return std.bytes.of_str(flat(rivet.cut.part(model.part(id)), format)?)
-    }
-    if !placed && instance.is_none() {
-        let single = model.part(model.only_part(part)?)
-        return match format {
-            .Obj => std.bytes.of_str(rivet.obj.part(single)),
-            .Step => std.bytes.of_str(rivet.step.part(single)),
-            _ => solid(single.mesh, ascii)?,
-        }
-    }
-    let chosen = if instance is .Some(name) { std.slice.to_vec([model.find_instance(name)?]) } else { model.instance_ids() }
-    match format {
-        .Obj => std.bytes.of_str(rivet.obj.assembly(model, chosen)),
-        .Step => std.bytes.of_str(rivet.step.assembly(model, chosen)),
-        _ => solid(model.mesh(chosen), ascii)?,
-    }
-}
-
-priv fn solid(mesh: rivet.Mesh, ascii: bool) -> Vec<u8> fails { rivet.Error } {
-    if ascii { std.bytes.of_str(rivet.stl.text(mesh)?) } else { rivet.stl.binary(mesh)? }
-}
-
-priv fn flat(outline: rivet.cut.Outline, format: Format) -> str fails { rivet.Error } {
-    match format {
-        .Dxf => outline.dxf(),
-        .Svg => outline.svg(),
-        _ => fail .NotFlat,
     }
 }

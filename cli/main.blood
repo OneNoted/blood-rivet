@@ -6,7 +6,8 @@ fn answer(words: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
     let command = try { cli.parse<Command>(words)? } catch { usage => return cli.report(usage) }
     try { run(command)?.status() } catch {
         std.sys.IoError { path, kind } => {
-            std.sys.Stdio.eprintln("rivet: ${if path.is_empty() { "standard output" } else { path }}: $kind")
+            let hint = if kind is .Exists { " (--replace overwrites it)" } else { "" }
+            std.sys.Stdio.eprintln("rivet: ${if path.is_empty() { "standard output" } else { path }}: $kind$hint")
             3
         },
         error => {

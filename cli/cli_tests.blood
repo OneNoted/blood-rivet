@@ -73,12 +73,12 @@ test "a problem found by an inspection exits with 4" {
 test "the ending of the file chooses the format" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture } {
         prepare()?
-        for name in ["a.stl", "a.obj", "a.step", "a.STP"] { assert said("export pads.riv $name")? == "" }
+        for name in ["a.stl", "a.obj", "a.step", "a.STP"] { assert said("export pads.riv $name")? == "Saved $name\n" }
         assert std.sys.Fs.read("a.stl")?.len() == 84 + 50 * 64
         assert said("inspect a.stl")?.starts_with("format=binary vertices=32 triangles=64 shells=2 handles=2\n")
         assert std.sys.Fs.read_text("a.obj")?.contains("o far\n") && std.sys.Fs.read_text("a.step")?.contains("'near'")
-        assert said("export pads.riv b.stl --ascii --instance far")? == "" && said("inspect b.stl")?.contains("format=ascii vertices=16")
-        assert said("export pads.riv a.svg --part pad")? == "" && std.sys.Fs.read_text("a.svg")?.contains("id=\"hole-1\"")
+        assert said("export pads.riv b.stl --ascii --instance far")? == "Saved b.stl\n" && said("inspect b.stl")?.contains("format=ascii vertices=16")
+        assert said("export pads.riv a.svg --part pad")? == "Saved a.svg\n" && std.sys.Fs.read_text("a.svg")?.contains("id=\"hole-1\"")
         assert said("export pair.riv a.dxf")?.contains("choose one part with --part: left, right")
         assert said("export pads.riv a.png")?.contains("a file name that ends in .stl, .obj, .step, .dxf or .svg")
         assert said("export pads.riv c.stl --part pad --instance near")?.contains("cannot be used with")
@@ -90,8 +90,8 @@ test "files are kept unless asked, and written nowhere after a mistake" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture } {
         prepare()?
         std.sys.write_text("kept.obj", "mine")?
-        assert said("export peg.riv kept.obj")?.ends_with("[3]") && std.sys.Fs.read_text("kept.obj")? == "mine"
-        assert said("export peg.riv kept.obj --replace")? == "" && std.sys.Fs.read_text("kept.obj")?.starts_with("o peg\n")
+        assert said("export peg.riv kept.obj")? == "rivet: kept.obj: File exists (--replace overwrites it)\n[3]" && std.sys.Fs.read_text("kept.obj")? == "mine"
+        assert said("export peg.riv kept.obj --replace")? == "Saved kept.obj\n" && std.sys.Fs.read_text("kept.obj")?.starts_with("o peg\n")
         assert said("export pads.riv new.obj depth=1/3")?.ends_with("[2]") && !std.sys.Fs.exists("new.obj")?
         assert said("export pads.riv new.obj depth=0")? == "rivet: pads.riv: line 5: pad: an extrusion is 0.001 to 1000 mm high\n[2]" && !std.sys.Fs.exists("new.obj")?
     }
@@ -100,10 +100,10 @@ test "files are kept unless asked, and written nowhere after a mistake" {
 test "drawings go to a file or to standard output" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture } {
         prepare()?
-        assert said("draw peg.riv -")?.starts_with("<svg ") && said("draw pair.riv a.svg --part left")? == ""
+        assert said("draw peg.riv -")?.starts_with("<svg ") && said("draw pair.riv a.svg --part left")? == "Saved a.svg\n"
         assert said("plate timer.riv - y 1 time=0")?.contains(">Timer   /   X / Y</text>")
         assert said("map peg.riv - 1 40 40 1 2 --sets 17 --page 2")?.contains("2 / 2")
-        assert said("sheet peg.riv cut.svg 1 5 4 0.1 0.5")? == "" && said("sheet peg.riv cut.stl 1 5 4 0 0")?.contains(".dxf or .svg")
+        assert said("sheet peg.riv cut.svg 1 5 4 0.1 0.5")? == "Saved cut.svg\n" && said("sheet peg.riv cut.stl 1 5 4 0 0")?.contains(".dxf or .svg")
         assert said("sheet peg.riv two.svg 2 5 4 0 0")?.contains("the layout has 1 sheet") && said("nest peg.riv 3 3 1 0")?.contains("too large")
         assert said("nest peg.riv 5 4 0.1 0.5")?.ends_with("1,,2.000,peg,1,0.500,0.500,90,4.000,3.000,30.00\n")
         assert said("diagram timer.riv - time 3 second")?.contains("second is not a slider")
@@ -113,8 +113,8 @@ test "drawings go to a file or to standard output" {
 test "a mesh is oriented and recovered with a note" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture } {
         prepare()?
-        assert said("export peg.riv peg.stl")? == "" && said("orient peg.stl same.stl")? == "" && said("recover peg.stl peg2.riv")? == ""
-        assert std.sys.Stdio.Capture.stderr_text()? == "peg2.riv: solids=1 snapped_vertices=0\n"
+        assert said("export peg.riv peg.stl")? == "Saved peg.stl\n" && said("orient peg.stl same.stl")? == "Saved same.stl  triangles=8 flipped=0\n"
+        assert said("recover peg.stl peg2.riv")? == "Saved peg2.riv  solids=1 snapped_vertices=0\n" && said("recover peg.stl -")?.starts_with("design Recovered\n")
         assert said("check peg2.riv stock1=5")?.contains("volume_mm3=30.0000000000")
         assert said("inspect peg.riv")?.ends_with("peg.riv: line 1: expected solid\n[2]")
     }
@@ -147,7 +147,7 @@ test "a page carries the changed source safely" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture } {
         prepare()?
         std.sys.write_text("odd.riv", "require 1 == 1 </script>@ORDER@ & π\n$TIMER")?
-        assert said("view odd.riv out.html time=15 --trail time:4:second:origin")? == ""
+        assert said("view odd.riv out.html time=15 --trail time:4:second:origin")? == "Saved out.html\n"
         let page = std.sys.Fs.read_text("out.html")?
         assert page.contains("motor time 15.000 0 60 min\\n") && page.contains("\\u003c/script>@ORDER@ & π\\n")
         assert page.contains("\"trail\":{\"motor\":\"time\",\"intervals\":4,\"instance\":\"second\",\"datum\":\"origin\"},\"gauge\":null}")

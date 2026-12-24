@@ -30,12 +30,17 @@ fn read_mesh(path: str) -> rivet.stl.Scan needs { std.sys.Fs } fails { rivet.Err
 }
 
 fn Target.save(target: Target, text: str) -> Verdict needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
-    if target.output == STANDARD { print(text)? } else { write(target.output, target.replace, std.bytes.of_str(text))? }
+    target.save_with_note(text, "")?
+}
+
+fn Target.save_with_note(target: Target, text: str, note: str) -> Verdict needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    if target.output == STANDARD { print(text)? } else { write(target.output, target.replace, std.bytes.of_str(text), note)? }
     .Fine
 }
 
-fn write(path: str, replace: bool, bytes: [u8]) needs { std.sys.Fs } fails { std.sys.IoError } {
+fn write(path: str, replace: bool, bytes: [u8], note: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let fd = std.sys.Fs.open(path, if replace { std.sys.OpenHow.Truncate } else { std.sys.OpenHow.CreateNew })?
     defer std.sys.Fs.close_quiet(move fd)
     std.sys.Fs.write_all(fd, bytes)?
+    print("Saved $path$note\n")?
 }

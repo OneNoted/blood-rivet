@@ -45,6 +45,13 @@ test "files come out in the pose that is shown" {
     assert asked(mut session, .Export { format: .Stl, instances: [rivet.InstanceId { index: 9 }] }).contains("error")
 }
 
+test "a single part is written as it is, also flat" {
+    let session = Session {}
+    let _ = asked(mut session, build("part peg\npoint 0 0\npoint 3 0\npoint 0 4\nextrude 2\n", []))
+    assert asked(mut session, .Export { format: .Obj, instances: [rivet.InstanceId { index: 0 }] }).starts_with("o peg\nv 0.000 0.000 0.000\n")
+    assert asked(mut session, .Export { format: .Dxf, instances: [] }).ends_with("0\nEOF\n") && asked(mut session, .Export { format: .Svg, instances: [] }).starts_with("<svg ")
+}
+
 test "requests that make no sense get an answer" {
     let session = Session {}
     for request in ["", "{}", "[1]", "{\"ask\":\"dance\"}", "{\"ask\":\"pose\",\"motors\":[1.5]}"] {

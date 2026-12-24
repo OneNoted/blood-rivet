@@ -158,10 +158,11 @@ try {
         view.draw(doc);
         const empty = view.raster.ids.every(id => id === -1);
         el("whole").click();
-        return {at: doc.bodies[0].pose[0], source: doc.text(), empty, motion: el("motion").hidden};
+        const refused = ["stl", "step", "obj"].filter(format => !studio.engine.export(format, [0]).length);
+        return {at: doc.bodies[0].pose[0], source: doc.text(), empty, motion: el("motion").hidden, refused};
     });
     assert(single.source.endsWith("place fork fork 22.123 0.000 0.000 0.000\n"));
-    assert.deepEqual([single.at, single.empty, single.motion], [22123, true, true]);
+    assert.deepEqual([single.at, single.empty, single.motion, single.refused], [22123, true, true, []]);
     if (pictures) writeFileSync(join(pictures, "fork.png"), await fork.picture());
     await fork.close();
 

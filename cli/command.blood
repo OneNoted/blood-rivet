@@ -20,18 +20,9 @@ pub struct Target {
     replace: bool
 }
 
-@derive(Copy, Eq, std.Enum)
-pub enum Format {
-    Stl
-    Obj
-    Step
-    Dxf
-    Svg
-}
-
 pub struct Named {
     path: str
-    format: Format
+    format: rivet.files.Format
 }
 
 impl cli.Value for Named {
@@ -40,7 +31,7 @@ impl cli.Value for Named {
     fn read(move texts: Vec<str>) -> Named fails { cli.ValueError } {
         let path = cli.internal.last(texts)
         let extension = std.text.ascii_lower_str(std.path.extension(path) ?? "")
-        let format = Format.from_name(if extension == "stp" { "step" } else { extension }) ?? fail cli.ValueError { text: path, expected: "a file name that ends in .stl, .obj, .step, .dxf or .svg" }
+        let format = rivet.files.Format.from_name(if extension == "stp" { "step" } else { extension }) ?? fail cli.ValueError { text: path, expected: "a file name that ends in .stl, .obj, .step, .dxf or .svg" }
         Named { path, format }
     }
 

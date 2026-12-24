@@ -408,7 +408,7 @@ export async function openStudio(engine, order) {
     view.fit(doc);
     view.draw(doc);
     document.body.dataset.ready = "true";
-    return {doc, view};
+    return {doc, view, engine};
 }
 
 export async function startStudio() {

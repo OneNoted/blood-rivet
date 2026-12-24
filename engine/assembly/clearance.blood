@@ -131,39 +131,56 @@ priv fn smaller_product(a: i64, b: i64, c: i64, d: i64) -> bool {
     left.hi < right.hi || (left.hi == right.hi && left.lo < right.lo)
 }
 
-priv fn Search.project(mut search: Search, model: Model, from: InstanceId, onto: InstanceId, reversed: bool) {
-    let shape = model.part_of(from).profile
-    let points = model.instance(from).vertices.view_of()[..shape.corners.len()]
-    let target = model.part_of(onto).profile
-    let boundary = model.instance(onto).vertices.view_of()[..target.corners.len()]
-    let bounds = Bounds.of(points)
-    let size = bounds.size()
-    let upright = size.y > size.x
-    let coordinates = [if upright { p.y } else { p.x } for p in points]
-    let lineup = Lineup.new(coordinates)
-    let middle = Bounds.of(boundary).middle()
-    let seed = points[0]
-    for p in points { if p.minus(middle).plan_square() < seed.minus(middle).plan_square() { seed = p } }
-    for near in [false, true] {
-        for ring in 0..target.rings() {
-            let a = boundary[target.starts[ring + 1] - 1]
-            for b in boundary[target.starts[ring]..target.starts[ring + 1]] {
-                if near { search.sweep(points, lineup, upright, bounds, a, b, reversed) } else { search.consider(seed, a, b, reversed) }
-                a = b
-            }
-        }
-    }
+priv struct Cloud {
+    points: Vec<Point>
+    bounds: Bounds
+    upright: bool
+    lineup: Lineup
 }
 
-priv fn Search.sweep(mut search: Search, points: [Point], lineup: Lineup, upright: bool, bounds: Bounds, a: Point, b: Point, reversed: bool) {
+priv fn Cloud.new(points: [Point]) -> Cloud {
+    let bounds = Bounds.of(points)
+    let upright = bounds.size().y > bounds.size().x
+    let coordinates = [if upright { p.y } else { p.x } for p in points]
+    Cloud { points: points.to_vec(), bounds, upright, lineup: Lineup.new(coordinates) }
+}
+
+priv fn Cloud.closest_to(cloud: Cloud, center: Point) -> Point {
+    let best = cloud.points[0]
+    for p in cloud.points { if p.minus(center).plan_square() < best.minus(center).plan_square() { best = p } }
+    best
+}
+
+priv fn Model.boundary(model: Model, id: InstanceId) -> Vec<(Point, Point)> {
+    let shape = model.part_of(id).profile
+    let corners = model.instance(id).vertices
+    let edges: Vec<(Point, Point)> = []
+    for ring in 0..shape.rings() {
+        let a = corners[shape.starts[ring + 1] - 1]
+        for b in corners.view_of()[shape.starts[ring]..shape.starts[ring + 1]] {
+            edges.push((a, b))
+            a = b
+        }
+    }
+    edges
+}
+
+priv fn Search.project(mut search: Search, model: Model, from: InstanceId, onto: InstanceId, reversed: bool) {
+    let cloud = Cloud.new(model.instance(from).vertices.view_of()[..model.part_of(from).profile.corners.len()])
+    let edges = model.boundary(onto)
+    let seed = cloud.closest_to(Bounds.of(model.instance(onto).vertices).middle())
+    for (a, b) in edges { search.consider(seed, a, b, reversed) }
+    for (a, b) in edges { search.sweep(cloud, a, b, reversed) }
+}
+
+priv fn Search.sweep(mut search: Search, cloud: Cloud, a: Point, b: Point, reversed: bool) {
     let radius = rounded(search.squared.sqrt()) + 1
     let edge = Bounds.of([a, b])
     let near = Bounds { low: edge.low.minus(xy(radius, radius)), high: edge.high.plus(xy(radius, radius)) }
-    if near.beside(bounds) { return }
-    let places = if upright { lineup.between(near.low.y, near.high.y) } else { lineup.between(near.low.x, near.high.x) }
+    if near.beside(cloud.bounds) { return }
+    let places = if cloud.upright { cloud.lineup.between(near.low.y, near.high.y) } else { cloud.lineup.between(near.low.x, near.high.x) }
     for place in places {
-        let p = points[place.index]
-        if p.x < near.low.x || p.x > near.high.x || p.y < near.low.y || p.y > near.high.y { continue }
-        search.consider(p, a, b, reversed)
+        let p = cloud.points[place.index]
+        if p.x >= near.low.x && p.x <= near.high.x && p.y >= near.low.y && p.y <= near.high.y { search.consider(p, a, b, reversed) }
     }
 }

@@ -10,15 +10,7 @@ pub enum Request {
         gauge: Option<rivet.motion.Guard>
     }
     Pose { motors: Vec<i64> }
-    Export { format: Format, instances: Vec<rivet.InstanceId> = [] }
-}
-
-@derive(Copy, Eq, std.Json)
-@std.Json(rename_all: "snake_case")
-pub enum Format {
-    Stl
-    Obj
-    Step
+    Export { format: rivet.files.Format, instances: Vec<rivet.InstanceId> = [] }
 }
 
 @derive(std.Json)
@@ -78,7 +70,9 @@ priv fn Session.answer(mut session: Session, request: Request) -> Vec<u8> fails 
         },
         .Export { format, instances } => {
             let .Some(model) = session.model else { fail .NoParts }
-            written(model, format, instances)?
+            if instances.is_empty() || model.instances.is_empty() { return rivet.files.write(model, rivet.files.Subject.everything(model)?, format)? }
+            if instances.any({ id => id.index >= model.instances.len() }) { fail .NothingPlaced }
+            rivet.files.write(model, .Instances(instances.clone()), format)?
         },
     }
 }
@@ -90,21 +84,4 @@ priv fn pose(mut model: rivet.Model, motors: Vec<i64>) -> Posed fails { rivet.Er
     let places: Vec<rivet.scene.Place> = []
     for id in model.instance_ids() { places.push(rivet.scene.place(model, id)?) }
     Posed { places, contacts: model.contacts() }
-}
-
-priv fn written(model: rivet.Model, format: Format, chosen: Vec<rivet.InstanceId>) -> Vec<u8> fails { rivet.Error } {
-    if model.instances.is_empty() {
-        let part = model.parts[0]
-        return match format {
-            .Stl => rivet.stl.binary(part.mesh)?,
-            .Obj => std.bytes.of_str(rivet.obj.part(part)),
-            .Step => std.bytes.of_str(rivet.step.part(part)),
-        }
-    }
-    if chosen.is_empty() || chosen.any({ id => id.index >= model.instances.len() }) { fail .NothingPlaced }
-    match format {
-        .Stl => rivet.stl.binary(model.mesh(chosen))?,
-        .Obj => std.bytes.of_str(rivet.obj.assembly(model, chosen)),
-        .Step => std.bytes.of_str(rivet.step.assembly(model, chosen)),
-    }
 }

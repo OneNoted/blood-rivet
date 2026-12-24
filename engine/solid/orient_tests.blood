@@ -1,0 +1,45 @@
+namespace rivet
+
+test "a scrambled mesh is turned back exactly, and only once" (seed: u64) {
+    let random = std.rand.seeded(seed)
+    let clean = built("part flange\ncircle 0 0 38 64\nbore 0 0 12 32\nbolts 0 0 27 4 3.2 16\nextrude 5", [])?.parts[0].mesh.clone()
+    let mesh = clean.clone()
+    let turned: u64 = 0
+    for i in 0..mesh.triangles.len() {
+        if random.below(3) == 0 { continue }
+        mesh.triangles[i] = mesh.triangles[i].reversed()
+        turned += 1
+    }
+    let fixed = mesh.oriented()?
+    assert fixed.flipped == turned && fixed.mesh.triangles == clean.triangles
+    assert fixed.mesh.oriented()?.flipped == 0
+}
+
+test "each solid finds its own outside" {
+    let both = Mesh.block(Point { x: 5_000, y: 5_000, z: 5_000 })?
+    let small = Mesh.block(Point { x: 1_000, y: 1_000, z: 1_000 })?
+    let moved = [p.plus(xy(9_000, 0)) for p in small.vertices]
+    let inside_out = [t.reversed() for t in small.triangles]
+    both.append(moved, inside_out)
+    let fixed = both.oriented()?
+    assert fixed.flipped == 12
+    let shells = fixed.mesh.shells(fixed.mesh.topology()?)
+    assert shells.len() == 2 && shells.all { shell => shell.volume6 > 0.0 }
+}
+
+test "missing triangles, crowded edges and flat shells are refused" {
+    let block = Mesh.block(Point { x: 1_000, y: 2_000, z: 3_000 })?
+    let patch = Mesh { vertices: block.vertices.clone(), triangles: [block.triangles[0]] }
+    assert (try patch.oriented()) is .Err(.OpenMesh)
+    block.triangles.push(block.triangles[0])
+    assert (try block.oriented()) is .Err(.CrowdedEdge)
+    let flat = Mesh { vertices: square(0, 0, 1) }
+    add_tetrahedron(mut flat, 0, 1, 3, 2)
+    assert (try flat.oriented()) is .Err(.NoVolume)
+}
+
+test "the volume of the whole work area is exact" {
+    let cube = Mesh.block(Point { x: LIMIT, y: LIMIT, z: LIMIT })?
+    let wide = Mesh { vertices: [Point { x: 2 * p.x - LIMIT, y: 2 * p.y - LIMIT, z: 2 * p.z - LIMIT } for p in cube.vertices], triangles: cube.triangles.clone() }
+    assert wide.shells(wide.topology()?)[0].volume6 == 48_000_000_000_000_000_000.0
+}

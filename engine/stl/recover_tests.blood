@@ -1,0 +1,55 @@
+namespace rivet.stl
+
+priv fn scrambled(mesh: rivet.Mesh, seed: u64) -> rivet.Mesh {
+    let random = std.rand.seeded(seed)
+    let mixed = mesh.clone()
+    for t in mut mixed.triangles { if random.below(2) == 0 { t = t.reversed() } }
+    mixed
+}
+
+priv fn recovered_or_why(mesh: rivet.Mesh) -> str {
+    try { recover(mesh)?.source } catch { error => error.message() }
+}
+
+test "a scrambled plate comes back as an editable model" (seed: u64) {
+    let original = rivet.built("part rotor\ncircle 3 2 10 16\nbore 3 2 2 12\nbolts 3 2 7 6 1 8\nextrude 2\nplace gear rotor 5 1 -3 25", [])?
+    let mesh = original.mesh(original.instance_ids())
+    let recovered = recover(scrambled(mesh, seed))?
+    assert recovered.solids == 1 && recovered.source.starts_with("design Recovered\nparam stock1 2.000\n")
+    let model = rivet.built(recovered.source, [])?
+    assert model.parts[0].profile.holes() == 7 && model.instances[0].pose.origin.z == -3_000
+    assert rivet.volume6(model.mesh(model.instance_ids())) == rivet.volume6(mesh)
+    assert rivet.built(recovered.source, ["stock1=4"])?.parts[0].height == 4_000
+}
+
+test "several solids keep their own height" {
+    let model = rivet.built("${rivet.PEG}place A peg 0 0 -3 45\nplace B peg 100 0 4 90", [])?
+    let recovered = recover(model.mesh(model.instance_ids()))?
+    let rebuilt = rivet.built(recovered.source, ["stock2=6"])?
+    assert recovered.solids == 2 && rebuilt.parts[0].height == 2_000 && rebuilt.parts[1].height == 6_000
+    assert rebuilt.bounds()?.low.z == -3_000 && rebuilt.bounds()?.high.z == 10_000
+}
+
+test "a vertex inside a cap is no corner" {
+    let mesh = rivet.Mesh.block(rivet.Point { x: 10_000, y: 12_000, z: 3_000 })?
+    mesh.vertices.push(rivet.Point { x: 5_000, y: 6_000, z: 3_000 })
+    mesh.triangles[2] = rivet.Triangle { a: 4, b: 5, c: 8 }
+    mesh.triangles[3] = rivet.Triangle { a: 5, b: 6, c: 8 }
+    mesh.triangles.push(rivet.Triangle { a: 6, b: 7, c: 8 })
+    mesh.triangles.push(rivet.Triangle { a: 7, b: 4, c: 8 })
+    assert recover(mesh)?.source.count("point ") == 4
+}
+
+test "sloped, stepped and open solids are refused" {
+    let mesh = rivet.Mesh.block(rivet.Point { x: 1_000, y: 2_000, z: 3_000 })?
+    mesh.vertices[4].x = 100
+    assert recovered_or_why(mesh).contains("vertical")
+    mesh.vertices[4].z = 2_000
+    assert recovered_or_why(mesh).contains("levels")
+    assert recovered_or_why(rivet.Mesh { vertices: mesh.vertices.clone(), triangles: [mesh.triangles[0]] }).contains("open edge")
+}
+
+test "only corners on a straight line are dropped" {
+    let path: [rivet.Point; 5] = [rivet.xy(1, 0), rivet.xy(2, 0), rivet.xy(2, 2), rivet.xy(0, 2), rivet.xy(0, 0)]
+    assert without_flat_corners(path) == [rivet.xy(2, 0), rivet.xy(2, 2), rivet.xy(0, 2), rivet.xy(0, 0)]
+}

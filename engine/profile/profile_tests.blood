@@ -1,0 +1,112 @@
+namespace rivet
+
+test "every start and winding of a concave outline gives the same solid" {
+    let corners = corner_shape()
+    for start in 0..6 {
+        for backwards in [false, true] {
+            let path = [corners[(start + if backwards { 6 - i } else { i }) % 6] for i in 0..6]
+            let shape = Profile.new(path, [])?
+            assert shape.twice_area == 36 && shape.cap.len() == 4
+            let mesh = shape.extruded(3)?
+            assert mesh.vertices.len() == 12 && mesh.triangles.len() == 20 && volume6(mesh) == 324
+            assert mesh.topology()?.shells == 1
+        }
+    }
+}
+
+test "triangulation avoids ears with another corner on their edge" {
+    let shape = Profile.new([xy(0, 0), xy(4, 0), xy(4, 4), xy(2, 2), xy(0, 4)], [])?
+    assert shape.twice_area == 24 && shape.cap[0].a != 0
+    assert volume6(shape.extruded(7)?) == 504
+}
+
+test "crossing, touching, repeated and flat corners are refused" {
+    assert profile_refusal([xy(0, 0), xy(4, 4), xy(4, 0), xy(0, 4)], []) == "edges 1 and 3 meet"
+    assert profile_refusal([xy(0, 0), xy(4, 0), xy(5, 5), xy(2, 0), xy(0, 5)], []).contains("edges")
+    assert profile_refusal([xy(0, 0), xy(1, 0), xy(0, 1), xy(0, 0)], []) == "corner 4 repeats at the next one"
+    assert profile_refusal([xy(0, 0), xy(1, 0), xy(2, 0), xy(2, 2)], []) == "corner 2 is collinear with its neighbours"
+    assert profile_refusal([xy(0, 0), xy(1, 0)], []) == "a profile has 3 to 2048 corners"
+    assert profile_refusal([xy(0, 0), xy(1, 0), xy(0, LIMIT + 1)], []).contains("work area")
+    assert (try Profile.new(corner_shape(), [])?.extruded(0)).is_err()
+}
+
+test "the smallest triangle and the whole work area stay exact" {
+    let tiny = Profile.new([xy(-1, -1), xy(0, -1), xy(-1, 0)], [])?
+    assert tiny.twice_area == 1 && volume6(tiny.extruded(1)?) == 3
+    let wide = Profile.new([xy(-LIMIT, -LIMIT), xy(LIMIT, -LIMIT), xy(LIMIT, LIMIT), xy(-LIMIT, LIMIT)], [])?
+    assert wide.twice_area * LIMIT == 8_000_000_000_000_000_000
+}
+
+test "walls of a hole face the void for either winding of the hole" {
+    let inner = square(2, 2, 6)
+    let turned: Vec<Point> = [inner[3], inner[2], inner[1], inner[0]]
+    for path in [inner, turned] {
+        let shape = Profile.new(square(0, 0, 10), [path.clone()])?
+        assert shape.cap.len() == 8 && shape.twice_area == 128
+        let mesh = shape.extruded(5)?
+        assert mesh.topology()?.handles == 1 && volume6(mesh) == 1_920
+        for t in mesh.triangles {
+            let normal = mesh.normal(t)
+            if t.a % 8 < 4 || t.b % 8 < 4 || t.c % 8 < 4 || normal.z != 0 { continue }
+            assert normal.plan_dot(xy(5, 5).minus(mesh.vertices[t.a])) > 0
+        }
+    }
+}
+
+test "holes cannot meet, nest or leave a concave outline" {
+    let outer = square(0, 0, 50)
+    for other in [square(15, 15, 4), square(20, 20, 20), square(30, 30, 5), square(30, 10, 5)] {
+        assert profile_refusal(outer, [square(10, 10, 20), other.clone()]) == "holes 1 and 2 touch, overlap or nest"
+    }
+    for hole in [square(0, 0, 3), square(-1, 25, 2), square(-10, -10, 5)] {
+        assert profile_refusal(outer, [hole.clone()]) == "hole 1 must lie strictly inside the outline"
+    }
+    assert profile_refusal(corner_shape(), [square(3, 3, 1)]).contains("strictly")
+}
+
+test "aligned holes can share the direction of their bridges" {
+    let holes = [square(2, 5 + i.to_i64() * 10, 4) for i in 0..7]
+    let mesh = Profile.new(square(0, 0, 80), holes)?.extruded(5)?
+    assert mesh.topology()?.handles == 7 && volume6(mesh) == 188_640
+}
+
+test "a dense outline and its hole can fill the whole corner budget" {
+    let hole = circle(ORIGIN, 10_000, 64, Angle {})?
+    let shape = Profile.new(saw(1_984), [hole.clone()])?
+    assert shape.corners.len() == MAX_CORNERS
+    assert volume6(shape.extruded(2_000)?) == shape.twice_area * 6_000
+    assert profile_refusal(saw(1_986), [hole]).contains("2048")
+}
+
+test "crossings are found at vertical edges and shared corners" {
+    let path = saw(512)
+    path.swap(127, 129)
+    assert profile_refusal(path, []).contains("meet")
+    assert profile_refusal([xy(1, 0), xy(1, 2), xy(3, 2), xy(1, 1), xy(-2, 0)], []).contains("meet")
+}
+
+test "refining flips a diagonal that leaves a one-micron sliver" {
+    let shape = Profile.new([xy(0, 0), xy(5_000, -1), xy(10_000, 0), xy(5_000, 2_000)], [])?
+    assert shape.cap.len() == 2
+    for t in shape.cap {
+        assert t.a == 1 || t.b == 1 || t.c == 1
+        assert t.a == 3 || t.b == 3 || t.c == 3
+    }
+}
+
+test "drilling any set of holes removes exactly their area" (seed: u64) {
+    let random = std.rand.seeded(seed)
+    let holes: Vec<Vec<Point>> = []
+    for x: i64 in -2..3 {
+        for y: i64 in -2..3 {
+            if random.below(10) < 6 { holes.push(circle(xy(15_000 * x, 15_000 * y), 3_000, 8, Angle {})?) }
+        }
+    }
+    random.shuffle(mut holes.view_of_mut())
+    let drilled: i64 = 0
+    for hole in holes { drilled += ring_area(hole) }
+    let shape = Profile.new(square(-40_000, -40_000, 80_000), holes)?
+    let mesh = shape.extruded(1_000)?
+    assert shape.twice_area == 2 * 80_000 * 80_000 - drilled
+    assert volume6(mesh) == 3_000 * shape.twice_area && mesh.topology()?.handles == holes.len()
+}

@@ -1,6 +1,8 @@
 Package {
-    name: "rivet"
+    name: "rivet.cli"
     version: "0.14.0"
-    src: "src"
-    entry: "rivet.main"
+    src: "cli"
+    entry: "rivet.cli.main"
+    deps: [Dep { name: "rivet", caps: [] }]
+    caps: [.Env, .Fs, .Stdio]
 }

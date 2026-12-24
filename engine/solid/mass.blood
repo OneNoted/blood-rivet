@@ -1,0 +1,70 @@
+namespace rivet
+
+@derive(Copy)
+pub struct Mass {
+    pub grams: f64 = 0.0
+    pub x: f64 = 0.0
+    pub y: f64 = 0.0
+    pub z: f64 = 0.0
+    pub polar: f64 = 0.0
+}
+
+pub fn Mass.plus(a: Mass, b: Mass) -> Mass {
+    if a.grams == 0.0 { return b }
+    let grams = a.grams + b.grams
+    let share = b.grams / grams
+    let x = b.x - a.x
+    let y = b.y - a.y
+    Mass {
+        grams
+        x: a.x + x * share
+        y: a.y + y * share
+        z: a.z + (b.z - a.z) * share
+        polar: a.polar + b.polar + a.grams * share * (x * x + y * y)
+    }
+}
+
+pub fn Mass.moved(mass: Mass, pose: Pose) -> Mass {
+    let spin = pose.angle.spin()
+    Mass {
+        x: pose.origin.x.to_f64() / 1_000.0 + mass.x * spin.cosine - mass.y * spin.sine
+        y: pose.origin.y.to_f64() / 1_000.0 + mass.x * spin.sine + mass.y * spin.cosine
+        z: pose.origin.z.to_f64() / 1_000.0 + mass.z
+        ..mass
+    }
+}
+
+pub fn Part.surface(part: Part) -> f64 {
+    (part.profile.twice_area.to_f64() + part.profile.perimeter() * part.height.to_f64()) / 1e6
+}
+
+pub fn Part.grams(part: Part) -> Option<f64> {
+    let .Some(material) = part.material else { return .None }
+    .Some(part.cubic_millimetres() * material.density.to_f64() / 1e6)
+}
+
+pub fn Part.cubic_millimetres(part: Part) -> f64 { (part.profile.twice_area * part.height).to_f64() / 2e9 }
+
+pub fn Part.mass(part: Part) -> Mass fails { Error } {
+    part.balance(part.grams() ?? fail .NoMaterial { part: part.name.clone() })
+}
+
+pub fn Part.balance(part: Part, grams: f64) -> Mass {
+    let shape = part.profile
+    let sum = Mass {}
+    for t in shape.cap {
+        let a = shape.corners[t.a]
+        let b = shape.corners[t.b]
+        let c = shape.corners[t.c]
+        let share = grams / shape.twice_area.to_f64() * turn(a, b, c).to_f64()
+        let sides = a.minus(b).plan_square() + b.minus(c).plan_square() + c.minus(a).plan_square()
+        sum = sum.plus(Mass {
+            grams: share
+            x: (a.x + b.x + c.x).to_f64() / 3_000.0
+            y: (a.y + b.y + c.y).to_f64() / 3_000.0
+            z: part.height.to_f64() / 2_000.0
+            polar: share * sides.to_f64() / 36e6
+        })
+    }
+    sum
+}

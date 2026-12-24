@@ -1,0 +1,205 @@
+namespace rivet
+
+pub const MAX_INSTANCES: u64 = 128
+pub const MAX_TRIANGLES: u64 = 65_536
+const MAX_MOTORS: u64 = 32
+const LONGEST_DESIGN: u64 = 24
+
+priv struct Builder {
+    model: Model = Model {}
+    settings: Vec<Setting>
+    sketch: Option<Sketch> = .None
+    stage: Stage = .Header
+}
+
+pub fn Model.parse(source: str, settings: Vec<Setting>) -> Model fails { Error } {
+    for i in 0..settings.len() {
+        let name = settings[i].name
+        if settings.view_of()[..i].any({ other => other.name == name }) { fail .SettingTwice { name: name.clone() } }
+    }
+    let builder = Builder { settings: settings.clone() }
+    let number: u64 = 0
+    for text in source.split("\n") {
+        number += 1
+        let words = text.split_whitespace()
+        if words.is_empty() || words[0].starts_with("#") { continue }
+        try { builder.read(Line.read(number, words)?)? } catch { error => fail .AtLine { line: number, error } }
+    }
+    builder.finish()?
+}
+
+priv fn Builder.read(mut builder: Builder, move line: Line) fails { Error } {
+    let .Some(sketch) = builder.sketch.take() else { return builder.read_outside(line)? }
+    if line.statement is .Extrude {
+        let height = line.length(builder.model.scope)?
+        builder.model.parts.push(sketch.extruded(height)?)
+        return
+    }
+    sketch.read(mut line, builder.model.scope, builder.model.materials)?
+    builder.sketch = .Some(sketch)
+}
+
+priv fn Builder.read_outside(mut builder: Builder, move line: Line) fails { Error } {
+    let stage = line.statement.stage()
+    if stage is .Sketch { fail .OutsidePart { statement: line.statement } }
+    if stage < builder.stage { fail .TooLate { statement: line.statement } }
+    if stage is .Motion && builder.model.instances.is_empty() { fail .NothingPlaced }
+    match line.statement {
+        .Design => {
+            if builder.model.design.is_some() { fail .SecondDesign }
+            let name = line.name()?
+            if name.len() > LONGEST_DESIGN { fail .BadName { word: name } }
+            builder.model.design = .Some(name)
+        },
+        .Param | .Let => builder.define(mut line)?,
+        .Require => line.check_requirement(builder.model.scope)?,
+        .Material => builder.material(mut line)?,
+        .Part => {
+            let name = line.name()?
+            if builder.model.parts.any({ part => part.name == name }) { fail .Duplicate { kind: .Part, name } }
+            builder.sketch = .Some(Sketch.new(name, line.number))
+        },
+        .Place => {
+            let (name, part) = builder.placed(mut line)?
+            builder.add(name, part, line, .Fixed(line.pose(builder.model.scope)?))
+        },
+        .Mate => {
+            let (name, part) = builder.placed(mut line)?
+            let local = builder.model.part(part).find_datum(line.word())?
+            let to = builder.socket(mut line)?
+            builder.add(name, part, line, .Mate { local, to, twist: line.angle(builder.model.scope)? })
+        },
+        .Slider => builder.slider(mut line)?,
+        .Span => {
+            let (name, part) = builder.placed(mut line)?
+            let first = builder.model.part(part).find_datum(line.word())?
+            let last = builder.model.part(part).find_datum(line.word())?
+            let source = builder.socket(mut line)?
+            builder.add(name, part, line, .Span { first, last, source, target: builder.socket(mut line)? })
+        },
+        .Motor => builder.motor(mut line)?,
+        .Drive => builder.drive(mut line)?,
+        .Couple => builder.couple(mut line)?,
+        _ => fail .OutsidePart { statement: line.statement },
+    }
+    builder.stage = stage
+}
+
+priv fn Builder.define(mut builder: Builder, mut line: Line) fails { Error } {
+    let name = line.name()?
+    if builder.model.scope.defines(name) { fail .Duplicate { kind: .Parameter, name } }
+    let value = line.length(builder.model.scope)?
+    if line.statement is .Param {
+        value = setting_for(builder.settings, name) ?? value
+        builder.model.inputs.push(Input { name: name.clone(), line: line.number, value })
+    }
+    builder.model.scope.define(name, value)
+}
+
+priv fn Builder.material(mut builder: Builder, mut line: Line) fails { Error } {
+    let name = line.name()?
+    if builder.model.materials.any({ material => material.name == name }) { fail .Duplicate { kind: .Material, name } }
+    let density = line.length(builder.model.scope)?
+    if density <= 0 { fail .BadDensity }
+    let color = line.word()
+    if color.len() != 6 || color.skip_bytes(0, { c => std.text.is_ascii_hexdigit(c) }) != 6 { fail .BadColor { word: color } }
+    builder.model.materials.push(Material { name, density, color: "#$color" })
+}
+
+priv fn Builder.placed(builder: Builder, mut line: Line) -> (str, PartId) fails { Error } {
+    let name = line.name()?
+    if builder.model.instances.any({ item => item.name == name }) { fail .Duplicate { kind: .Instance, name } }
+    let part = builder.model.find_part(line.word())?
+    let triangles = builder.model.triangles() + builder.model.part(part).mesh.triangles.len()
+    if builder.model.instances.len() >= MAX_INSTANCES || triangles > MAX_TRIANGLES { fail .AssemblyTooLarge }
+    (name, part)
+}
+
+priv fn Builder.add(mut builder: Builder, move name: str, part: PartId, line: Line, joint: Joint) {
+    builder.model.instances.push(Instance { name, part, line: line.number, joint })
+}
+
+priv fn Builder.socket(builder: Builder, mut line: Line) -> Socket fails { Error } {
+    let instance = line.word()
+    builder.model.find_socket(instance, line.word())?
+}
+
+priv fn Builder.slider(mut builder: Builder, mut line: Line) fails { Error } {
+    let (name, part) = builder.placed(mut line)?
+    let local = builder.model.part(part).find_datum(line.word())?
+    let guide = builder.socket(mut line)?
+    let pin = builder.socket(mut line)?
+    let reach = line.length(builder.model.scope)?
+    let word = line.word()
+    let branch = Branch.from_name(word) ?? fail .UnknownBranch { word }
+    let low = line.length(builder.model.scope)?
+    let high = line.length(builder.model.scope)?
+    if reach <= 0 || low > high { fail .BadRail }
+    builder.add(name, part, line, .Slider { local, guide, pin, rail: Rail { reach, low, high, branch } })
+}
+
+priv fn Builder.motor(mut builder: Builder, mut line: Line) fails { Error } {
+    let name = line.name()?
+    if builder.model.scope.defines(name) || builder.model.motors.any({ motor => motor.name == name }) {
+        fail .Duplicate { kind: .Motor, name }
+    }
+    if builder.model.motors.len() >= MAX_MOTORS { fail .TooManyMotors }
+    let usual = line.length(builder.model.scope)?
+    let low = line.length(builder.model.scope)?
+    let high = line.length(builder.model.scope)?
+    let unit = if line.more() { line.unit()? } else { Unit.Deg }
+    if low >= high || usual < low || usual > high { fail .BadMotorRange { name } }
+    let value = setting_for(builder.settings, name) ?? usual
+    if value < low || value > high { fail .MotorOutOfRange { name, low, high, unit } }
+    builder.model.motors.push(Motor { name, line: line.number, unit, value, low, high })
+}
+
+priv fn Line.unit(mut line: Line) -> Unit fails { Error } {
+    let word = line.word()
+    Unit.from_name(word) ?? fail .UnknownUnit { word }
+}
+
+priv fn Builder.drive(mut builder: Builder, mut line: Line) fails { Error } {
+    let id = builder.model.find_instance(line.word())?
+    let item = builder.model.instance(id)
+    if item.joint is .Slider | .Span { fail .DrivenLinkage { name: item.name.clone() } }
+    if item.drive.is_some() { fail .SecondDrive { name: item.name.clone() } }
+    let motor = builder.model.find_motor(line.word())?
+    let numerator = line.whole(builder.model.scope)?
+    let denominator = line.whole(builder.model.scope)?
+    if numerator == 0 || denominator <= 0 { fail .BadRatio }
+    builder.model.instances[id.index].drive = .Some(Drive { motor, numerator, denominator })
+}
+
+priv fn Builder.couple(mut builder: Builder, mut line: Line) fails { Error } {
+    let first = line.word()
+    let (driver, follower) = builder.model.find_pair(first, line.word())?
+    let drive = builder.model.coupled(driver, follower)?
+    builder.model.instances[follower.index].drive = .Some(drive)
+    builder.model.couplings.push(Coupling { line: line.number, driver, follower })
+}
+
+priv fn Builder.finish(move builder: Builder) -> Model fails { Error } {
+    let Builder { model, settings, sketch, .. } = move builder
+    if sketch is .Some(open) { fail .AtLine { line: open.line, error: .UnfinishedPart { part: open.name.clone() } } }
+    if model.parts.is_empty() { fail .NoParts }
+    for setting in settings {
+        if !model.inputs.any({ input => input.name == setting.name }) && !model.motors.any({ motor => motor.name == setting.name }) {
+            fail .Unknown { kind: .Parameter, name: setting.name.clone() }
+        }
+    }
+    for pair in model.couplings {
+        if !model.turns_in_place(pair.driver) || !model.turns_in_place(pair.follower) {
+            fail .AtLine { line: pair.line, error: .MovingCenters }
+        }
+    }
+    for index in 0..model.motors.len() {
+        let idle = !model.instances.any({ item => (item.drive is .Some(drive)) && drive.motor.index == index })
+        if idle {
+            let motor = model.motors[index]
+            fail .AtLine { line: motor.line, error: .UnusedMotor { name: motor.name.clone() } }
+        }
+    }
+    model.solve()?
+    model
+}

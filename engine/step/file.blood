@@ -1,0 +1,73 @@
+namespace rivet.step
+
+const REFS_PER_LINE: u64 = 8
+
+@derive(Copy, Eq)
+struct Ref { id: u64 }
+
+impl std.Show for Ref {
+    fn show(ref: Ref, mut out: str) { out.push("#${ref.id}") }
+}
+
+struct File {
+    text: str
+    count: u64 = 0
+    units: Ref = Ref { id: 0 }
+    origin: Ref = Ref { id: 0 }
+    product_context: Ref = Ref { id: 0 }
+    part_context: Ref = Ref { id: 0 }
+}
+
+fn File.add(mut file: File, record: str) -> Ref {
+    file.count += 1
+    file.text.push("#${file.count}=$record;\n")
+    Ref { id: file.count }
+}
+
+fn File.new(name: str) -> File {
+    let file = File { text: "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('Planar solids'),'2;1');\nFILE_NAME('$name','2000-01-01T00:00:00',(''),(''),'','','');\nFILE_SCHEMA(('AUTOMOTIVE_DESIGN'));\nENDSEC;\nDATA;\n" }
+    let application = file.add("APPLICATION_CONTEXT('core data for automotive mechanical design processes')")
+    let _ = file.add("APPLICATION_PROTOCOL_DEFINITION('international standard','automotive_design',2000,$application)")
+    file.product_context = file.add("PRODUCT_CONTEXT('',$application,'mechanical')")
+    file.part_context = file.add("PRODUCT_DEFINITION_CONTEXT('part definition',$application,'design')")
+    let length = file.millimetre()
+    let angle = file.add("(NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($$,.RADIAN.))")
+    let solid_angle = file.add("(NAMED_UNIT(*) SI_UNIT($$,.STERADIAN.) SOLID_ANGLE_UNIT())")
+    let accuracy = file.add("UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.E-7),$length,'distance_accuracy_value','')")
+    file.units = file.add("(GEOMETRIC_REPRESENTATION_CONTEXT(3)\nGLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT(($accuracy))\nGLOBAL_UNIT_ASSIGNED_CONTEXT(($length,$angle,$solid_angle)) REPRESENTATION_CONTEXT('',''))")
+    let zero = file.point(rivet.ORIGIN)
+    file.origin = file.frame(zero, UP, RIGHT)
+    file
+}
+
+fn File.finish(move file: File) -> str {
+    file.text.push("ENDSEC;\nEND-ISO-10303-21;\n")
+    file.text
+}
+
+const UP: rivet.Point = rivet.Point { z: 1_000 }
+const RIGHT: rivet.Point = rivet.Point { x: 1_000 }
+
+fn File.millimetre(mut file: File) -> Ref { file.add("(LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.))") }
+
+fn listed(refs: [Ref]) -> str {
+    let list = "("
+    for i in 0..refs.len() {
+        if i > 0 { list.push(if i % REFS_PER_LINE == 0 { ",\n" } else { "," }) }
+        list.push("${refs[i]}")
+    }
+    list.push(")")
+    list
+}
+
+priv fn triple(p: rivet.Point) -> str { "(${rivet.mm(p.x)},${rivet.mm(p.y)},${rivet.mm(p.z)})" }
+
+fn File.point(mut file: File, p: rivet.Point) -> Ref { file.add("CARTESIAN_POINT('',${triple(p)})") }
+
+fn File.direction(mut file: File, p: rivet.Point) -> Ref { file.add("DIRECTION('',${triple(p)})") }
+
+fn File.frame(mut file: File, at: Ref, up: rivet.Point, right: rivet.Point) -> Ref {
+    let axis = file.direction(up)
+    let reference = file.direction(right)
+    file.add("AXIS2_PLACEMENT_3D('',$at,$axis,$reference)")
+}

@@ -1,0 +1,59 @@
+namespace rivet
+
+const FULL_TURN: i64 = 360_000
+
+@derive(Copy, Eq, std.Json)
+@std.Json(transparent: true)
+pub struct Angle { pub millidegrees: i64 = 0 }
+
+pub fn Angle.plus(a: Angle, b: Angle) -> Angle { Angle { millidegrees: a.millidegrees + b.millidegrees } }
+
+pub fn Angle.minus(a: Angle, b: Angle) -> Angle { Angle { millidegrees: a.millidegrees - b.millidegrees } }
+
+pub fn Angle.radians(a: Angle) -> f64 { (a.millidegrees % FULL_TURN).to_f64() * std.f64.PI / 180_000.0 }
+
+pub fn Angle.show(a: Angle) -> str { fixed(a.millidegrees, 3) }
+
+@derive(Copy)
+pub struct Spin {
+    pub cosine: f64
+    pub sine: f64
+}
+
+pub fn Angle.spin(a: Angle) -> Spin {
+    let angle = Angle { millidegrees: a.millidegrees.rem_floor(FULL_TURN) }
+    match angle.millidegrees {
+        0 => Spin { cosine: 1.0, sine: 0.0 },
+        90_000 => Spin { cosine: 0.0, sine: 1.0 },
+        180_000 => Spin { cosine: -1.0, sine: 0.0 },
+        270_000 => Spin { cosine: 0.0, sine: -1.0 },
+        _ => Spin { cosine: angle.radians().cos(), sine: angle.radians().sin() },
+    }
+}
+
+pub fn Spin.turned(spin: Spin, p: Point) -> Point {
+    let x = p.x.to_f64()
+    let y = p.y.to_f64()
+    Point {
+        x: rounded(x * spin.cosine - y * spin.sine)
+        y: rounded(x * spin.sine + y * spin.cosine)
+        z: p.z
+    }
+}
+
+@derive(Copy, Eq, std.Json)
+pub struct Pose {
+    pub origin: Point = Point {}
+    pub angle: Angle = Angle {}
+}
+
+pub fn Pose.apply(pose: Pose, p: Point) -> Point { pose.origin.plus(pose.angle.spin().turned(p)) }
+
+pub fn Pose.then(outer: Pose, inner: Pose) -> Pose {
+    Pose { origin: outer.apply(inner.origin), angle: outer.angle.plus(inner.angle) }
+}
+
+pub fn Pose.meeting(target: Pose, local: Pose) -> Pose {
+    let angle = target.angle.minus(local.angle)
+    Pose { origin: target.origin.minus(angle.spin().turned(local.origin)), angle }
+}

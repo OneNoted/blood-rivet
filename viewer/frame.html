@@ -3,9 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'">
 <title>Rivet Studio</title>
-<style>@STYLE@</style>
+<style>
+@STYLE@
+</style>
 </head>
 <body>
 <header>
@@ -21,8 +23,10 @@
     <button id="redo" class="icon" title="Redo (Ctrl Shift Z)" aria-label="Redo">↷</button>
     <span class="divider"></span>
     <button id="image" title="Save this view as PNG">PNG</button>
-    <button id="obj" title="Save visible bodies at actual positions">OBJ</button>
-    <button id="save" class="primary" title="Save the full model with edited poses">Save .riv</button>
+    <button id="stl" title="Save visible bodies as STL">STL</button>
+    <button id="step" title="Save visible bodies as STEP">STEP</button>
+    <button id="obj" title="Save visible bodies as OBJ">OBJ</button>
+    <button id="save" class="primary" title="Save the model with all changes">Save .riv</button>
 </header>
 <nav>
     <button id="toggleTree" aria-controls="treePanel" aria-expanded="false">Bodies</button>
@@ -34,7 +38,7 @@
             <h2>Clearance</h2>
             <p id="pair"></p>
             <p id="required"></p>
-            <p id="gaugeInactive" hidden>Restore both parts, the full view and original placements to review clearance.</p>
+            <p id="gaugeInactive" hidden>Restore both parts, the full view and the other inputs to review clearance.</p>
             <div id="gaugeReport">
                 <svg id="gaugePlot" viewBox="0 0 200 66" preserveAspectRatio="none" fill="none" stroke-width="1.5" role="img" aria-label="Measured gap and required clearance over the sampled motion">
                     <path id="gaugeLimit" stroke="#ffca72" stroke-dasharray="3 2"/>
@@ -64,9 +68,6 @@
         <section>
             <h2>Envelope</h2>
             <dl id="envelope"></dl>
-        </section>
-        <section id="parameterPanel">
-            <details open><summary>Inputs</summary><dl id="parameters"></dl></details>
         </section>
     </aside>
     <article>
@@ -104,6 +105,9 @@
         </div>
     </article>
     <aside id="inspector">
+        <section id="dimensionPanel">
+            <details open><summary>Dimensions</summary><div id="dimensions" class="fields"></div></details>
+        </section>
         <section>
             <h2>Display</h2>
             <label for="explode">Explode Z <output id="spread"></output></label>
@@ -124,7 +128,7 @@
         <section id="placement" hidden>
             <h2 id="editTitle">Placement</h2>
             <p id="relation"></p>
-            <div id="fields"></div>
+            <div id="fields" class="fields"></div>
             <dl id="pose"></dl>
         </section>
         <section>
@@ -142,8 +146,13 @@
     <span class="divider"></span>
     <button id="reset">Reset edits</button>
 </footer>
-<script id="data" type="application/json">@SCENE@</script>
-<script id="draft" type="application/octet-stream">@SOURCE@</script>
-<script>@SCRIPTS@</script>
+<script id="order" type="application/json">@ORDER@</script>
+<script id="engine" type="application/octet-stream">
+@ENGINE@
+</script>
+<script type="module">
+@SCRIPTS@
+globalThis.studio = await startStudio();
+</script>
 </body>
 </html>

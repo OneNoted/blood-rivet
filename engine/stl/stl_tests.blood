@@ -1,0 +1,83 @@
+namespace rivet.stl
+
+priv fn block(x: i64, y: i64, z: i64) -> rivet.Mesh fails { rivet.Error } { rivet.Mesh.block(rivet.Point { x, y, z })? }
+
+priv fn trouble(bytes: [u8]) -> str {
+    try {
+        let _ = read(bytes)?
+        "accepted"
+    } catch { error => error.message() }
+}
+
+test "normals have nine stable places" {
+    assert direction(rivet.Point { x: -3, z: 4 }) == "-0.600000000 0.000000000 0.800000000"
+    assert direction(rivet.Point { x: 1, y: 1 }) == "0.707106781 0.707106781 0.000000000"
+    assert direction(rivet.Point { z: 1_000_000_000_000 }) == "0.000000000 0.000000000 1.000000000"
+}
+
+test "a block has twelve complete facets" {
+    let out = text(block(30_456, 1_000, 1)?)?
+    assert out.starts_with("solid rivet\n") && out.ends_with("endsolid rivet\n")
+    assert out.count("endfacet") == 12 && out.count("vertex ") == 36 && out.contains("vertex 30.456 1.000 0.001")
+    assert (try text(rivet.Mesh {})) is .Err(.EmptyMesh)
+}
+
+test "both formats keep every micron at any pose" (seed: u64) {
+    let random = std.rand.seeded(seed)
+    let place = "${rivet.mm(random.range_i64(-990_000, 990_000))} ${rivet.mm(random.range_i64(-990_000, 990_000))} ${rivet.mm(random.range_i64(-990_000, 990_000))} ${rivet.mm(random.range_i64(-360_000, 360_000))}"
+    let model = rivet.built("${rivet.PEG}place left peg $place", [])?
+    let mesh = model.mesh(model.instance_ids())
+    let bytes = binary(mesh)?
+    assert bytes.len() == 84 + 50 * mesh.triangles.len()
+    let written = text(mesh)?
+    for (format, scan) in [(Format.Binary, read(bytes)?), (Format.Ascii, read(std.bytes.of_str(written))?)] {
+        assert scan.format == format && scan.opposed == 0 && scan.mesh.vertices.len() == mesh.vertices.len()
+        assert text(scan.mesh)? == written
+    }
+}
+
+test "a binary header may begin with solid" {
+    let bytes = binary(block(1_000, 2_000, 3_000)?)?
+    let _ = std.slice.copy_bytes(mut bytes, "solid ")
+    assert read(bytes)?.format is .Binary
+    bytes[80] = 15
+    assert trouble(bytes).contains("facet count")
+}
+
+test "damaged binary files are refused at their facet" {
+    let bytes = binary(block(1_000, 2_000, 3_000)?)?
+    for size in [0u64, 81, 84, 133, 683] { assert trouble(bytes.view_of()[..size]) != "accepted" }
+    bytes[98] = 128
+    bytes[99] = 127
+    assert trouble(bytes).starts_with("facet 1: ")
+}
+
+test "text is read with signs, exponents, capitals and any line ends" {
+    let written = text(block(2_000, 3_000, 4_000)?)?
+    let scan = read(std.bytes.of_str(std.text.ascii_upper_str(written.replace("2.000", "+2.00001e+0").replace("\n", "\r\n"))))?
+    assert scan.mesh.vertices.len() == 8 && scan.mesh.triangles.len() == 12 && scan.snapped > 0 && scan.opposed == 0
+    let shell = scan.mesh.shells(scan.mesh.topology()?)[0]
+    assert shell.twice_area == 104e6 && shell.volume6 == 144e9
+}
+
+test "damaged text is refused at its line" {
+    let valid = text(block(2_000, 3_000, 4_000)?)?
+    for broken in [
+        valid.replace("outer loop", "outer"), valid.replace("2.000", "1e500"), valid.replace("vertex", "point"), valid.replace("endloop", "endfacet")
+        valid.replace("endsolid", "missing"), valid.replace("2.000", "bad"), valid.replace("2.000", "1001"), valid.replace("2.000", "0.000")
+    ] {
+        assert trouble(std.bytes.of_str(broken)).starts_with("line ")
+    }
+    assert trouble(std.bytes.of_str("solid a\nendsolid a\n")) == "the mesh is empty"
+    assert trouble(std.bytes.of_str("hello world, this is no mesh")) == "line 1: expected solid"
+}
+
+test "normals are counted when they are missing or point inwards" {
+    let valid = text(block(2_000, 3_000, 4_000)?)?
+    assert read(std.bytes.of_str(valid.replace("0.000000000 0.000000000 -1.000000000", "0 0 0")))?.unknown == 2
+    assert read(std.bytes.of_str(valid.replace("0.000000000 0.000000000 -1.000000000", "0 0 1")))?.opposed == 2
+}
+
+test "random bytes never pass for a mesh" (seed: u64) {
+    for i in 0..20 { assert trouble(std.rand.stream_bytes(seed * 100 + i, 40 + 13 * i)) != "accepted" }
+}

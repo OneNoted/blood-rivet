@@ -1,0 +1,277 @@
+namespace rivet.cli
+
+fn overview(model: rivet.Model) -> Report fails { rivet.Error } {
+    let report = Report { text: "" }
+    if model.design is .Some(name) { report.line("design $name") }
+    for input in model.inputs { report.line("param ${input.name}=${rivet.mm(input.value)}") }
+    for m in model.motors { report.line("motor ${m.name}=${rivet.mm(m.value)} range_${m.unit.name()}=${rivet.mm(m.low)}..${rivet.mm(m.high)}") }
+    for part in model.parts {
+        report.line("part ${part.name} height_mm=${rivet.mm(part.height)} vertices=${part.mesh.vertices.len()} edges=${part.edges} holes=${part.profile.holes()} triangles=${part.mesh.triangles.len()} profile_mm2=${part.area()} volume_mm3=${part.volume()}")
+    }
+    if !model.instances.is_empty() {
+        let bounds = model.bounds()?
+        report.line("assembly instances=${model.instances.len()} triangles=${model.triangles()} low_mm=(${bounds.low.show()}) high_mm=(${bounds.high.show()})")
+    }
+    report
+}
+
+fn bill(model: rivet.Model) -> Report {
+    let report = Report.new("part,quantity,width_mm,depth_mm,stock_mm,holes,area_mm2,volume_mm3")
+    for index in 0..model.parts.len() {
+        let part = model.parts[index]
+        let size = rivet.Bounds.of(part.profile.corners).size()
+        report.line("${part.name},${model.quantity(rivet.PartId { index })},${rivet.mm(size.x)},${rivet.mm(size.y)},${rivet.mm(part.height)},${part.profile.holes()},${part.area()},${part.volume()}")
+    }
+    report
+}
+
+priv fn Report.mass_row(mut report: Report, instance: str, part: str, material: str, mass: rivet.Mass) {
+    report.line("$instance,$part,$material,${rivet.six_places(mass.grams)},${rivet.six_places(mass.x)},${rivet.six_places(mass.y)},${rivet.six_places(mass.z)},${rivet.six_places(mass.polar)}")
+}
+
+fn weights(model: rivet.Model, name: Option<str>) -> Report fails { rivet.Error } {
+    let report = Report.new("instance,part,material,mass_g,cx_mm,cy_mm,cz_mm,iz_g_mm2")
+    let total = rivet.Mass {}
+    if name.is_some() || model.instances.is_empty() {
+        let part = model.part(model.only_part(name)?)
+        total = part.mass()?
+        report.mass_row("", part.name, material_name(part), total)
+    } else {
+        for item in model.instances {
+            let part = model.part(item.part)
+            let mass = part.mass()?.moved(item.pose)
+            report.mass_row(item.name, part.name, material_name(part), mass)
+            total = total.plus(mass)
+        }
+    }
+    report.mass_row("TOTAL", "", "", total)
+    report
+}
+
+priv fn material_name(part: rivet.Part) -> str { if part.material is .Some(material) { material.name.clone() } else { "" } }
+
+priv fn need_instances(model: rivet.Model) fails { rivet.Error } { if model.instances.is_empty() { fail .NothingPlaced } }
+
+fn placements(model: rivet.Model) -> Report fails { rivet.Error } {
+    need_instances(model)?
+    let report = Report.new("instance,part,x_mm,y_mm,z_mm,angle_deg,source_line")
+    for item in model.instances {
+        let at = item.pose.origin
+        report.line("${item.name},${model.part(item.part).name},${rivet.mm(at.x)},${rivet.mm(at.y)},${rivet.mm(at.z)},${item.pose.angle.show()},${item.line}")
+    }
+    report
+}
+
+fn datums(model: rivet.Model) -> Report fails { rivet.Error } {
+    need_instances(model)?
+    let report = Report.new("instance,datum,x_mm,y_mm,z_mm,angle_deg")
+    for id in model.instance_ids() {
+        let frames = model.part_of(id).datums
+        for datum in 0..frames.len() {
+            let frame = model.frame(rivet.Socket { instance: id, datum })
+            report.line("${model.instance(id).name},${frames[datum].name},${rivet.mm(frame.origin.x)},${rivet.mm(frame.origin.y)},${rivet.mm(frame.origin.z)},${frame.angle.show()}")
+        }
+    }
+    report
+}
+
+priv fn Report.hit(mut report: Report, model: rivet.Model, hit: rivet.Hit, moment: str) {
+    if hit.contact is .Overlap { report.object() }
+    report.line("$moment${model.instance(hit.first).name},${model.instance(hit.second).name},${hit.contact.name()},${rivet.mm(hit.depth)}")
+}
+
+fn clashes(model: rivet.Model) -> Report fails { rivet.Error } {
+    need_instances(model)?
+    let report = Report.new("first,second,contact,z_span_mm")
+    for hit in model.contacts() { report.hit(model, hit, "") }
+    report
+}
+
+priv fn nanometre_places(gap: f64) -> str { rivet.fixed(rivet.rounded(gap * 1_000.0), 6) }
+
+fn gap(model: rivet.Model, first: str, second: str) -> Report fails { rivet.Error } {
+    let (a, b) = model.find_pair(first, second)?
+    let found = model.clearance(a, b, 0)?
+    let report = Report.new("first,second,contact,plan_mm,axial_mm,gap_mm")
+    if found.short { report.object() }
+    report.line("$first,$second,${found.contact.name()},${nanometre_places(found.plan)},${nanometre_places(found.axial.to_f64())},${nanometre_places(found.gap)}")
+    report
+}
+
+fn Cutting.plane(cutting: Cutting, model: rivet.Model) -> rivet.Plane fails { rivet.Error } {
+    rivet.Plane { axis: cutting.axis, at: model.scope.measure(cutting.offset)? }
+}
+
+fn section(model: rivet.Model, cutting: Cutting, part: Option<str>) -> Report fails { rivet.Error } {
+    let plane = cutting.plane(model)?
+    if part.is_none() && !model.instances.is_empty() { return assembly_section(model, plane)? }
+    part_section(model.part(model.only_part(part)?), plane)
+}
+
+priv fn part_section(part: rivet.Part, plane: rivet.Plane) -> Report {
+    let report = Report.new("axis,offset_mm,start_mm,end_mm,length_mm,thickness_mm")
+    for span in part.profile.section(plane) {
+        let start = span.start.nanometres()
+        let end = span.end.nanometres()
+        report.line("${plane.axis.name()},${rivet.mm(plane.at)},${rivet.fixed(start, 6)},${rivet.fixed(end, 6)},${rivet.fixed(end - start, 6)},${rivet.mm(part.height)}")
+    }
+    report
+}
+
+priv fn assembly_section(model: rivet.Model, plane: rivet.Plane) -> Report fails { rivet.Error } {
+    let report = Report.new("instance,part,axis,offset_mm,start_mm,end_mm,bottom_mm,top_mm")
+    for slab in model.section(plane)? {
+        report.line("${model.instance(slab.instance).name},${model.part_of(slab.instance).name},${plane.axis.name()},${rivet.mm(plane.at)},${rivet.fixed(slab.span.start.nanometres(), 6)},${rivet.fixed(slab.span.end.nanometres(), 6)},${rivet.mm(slab.bottom)},${rivet.mm(slab.top)}")
+    }
+    report
+}
+
+fn gears(model: rivet.Model) -> Report {
+    let report = Report.new("part,teeth,module_mm,pressure_deg,pitch_d_mm,base_d_mm,root_d_mm,tip_d_mm,thin_mm,segments")
+    for part in model.parts {
+        let .Some(gear) = part.gear else { continue }
+        let wheel = gear.wheel()
+        let diameters = [nanometre_places(2.0 * radius) for radius in [wheel.pitch, wheel.base, wheel.root, wheel.tip]]
+        report.line("${part.name},${gear.teeth},${rivet.mm(gear.module)},20.000,${std.text.join(diameters, ",")},${rivet.mm(gear.thinning)},${gear.segments}")
+    }
+    report
+}
+
+fn Report.meshing(mut report: Report, driver: str, follower: str, found: rivet.Meshing) {
+    report.line("driver=$driver follower=$follower ratio=-${found.teeth.0}/${found.teeth.1}")
+    report.line("center_mm=${nanometre_places(found.center)} nominal_mm=${nanometre_places(found.nominal)}")
+    report.line("working_pressure_deg=${rivet.six_places(found.pressure)} contact_ratio=${rivet.six_places(found.contact_ratio)}")
+    report.line("backlash_mm=${nanometre_places(found.backlash)} phase_error_mm=${nanometre_places(found.phase_error)}")
+    report.line("root_clearance_mm=${nanometre_places(found.root_clearance)} face_width_mm=${rivet.mm(found.face_width)} contact=${found.contact.name()}")
+    for issue in found.issues {
+        report.object()
+        report.line("issue=${issue.name()}")
+    }
+}
+
+fn mesh(model: rivet.Model, driver: str, follower: str) -> Report fails { rivet.Error } {
+    let (first, second) = model.find_pair(driver, follower)?
+    let report = Report { text: "" }
+    report.meshing(driver, follower, model.meshing(first, second)?)
+    report
+}
+
+fn train(model: rivet.Model) -> Report fails { rivet.Error } {
+    if model.couplings.is_empty() { fail .NoCouplings }
+    let report = Report { text: "" }
+    for pair in model.couplings {
+        let driver = model.instance(pair.driver).name
+        let follower = model.instance(pair.follower)
+        if !report.text.is_empty() { report.line("") }
+        if follower.drive is .Some(drive) {
+            report.line("motor=${model.motor(drive.motor).name} output_ratio=${drive.numerator}/${drive.denominator}")
+        }
+        try { report.meshing(driver, follower.name, model.meshing(pair.driver, pair.follower)?) } catch {
+            error => {
+                report.object()
+                report.line("driver=$driver follower=${follower.name}")
+                report.line("issue=${error.message()}")
+            },
+        }
+    }
+    report
+}
+
+fn Motion.travel(motion: Motion, model: rivet.Model) -> rivet.motion.Travel fails { rivet.Error } {
+    rivet.motion.Travel.new(model, motion.motor, motion.intervals)?
+}
+
+fn track(model: rivet.Model, motion: Motion, instance: str, datum: str) -> Report fails { rivet.Error } {
+    let travel = motion.travel(model)?
+    let socket = model.find_socket(instance, datum)?
+    let report = Report.new("frame,${model.motor(travel.motor).unit.column()},x_mm,y_mm,z_mm,orientation_deg")
+    for sample in rivet.motion.track(model, travel, socket)? {
+        let at = sample.pose.origin
+        report.line("${sample.frame.index},${rivet.mm(sample.frame.input)},${rivet.mm(at.x)},${rivet.mm(at.y)},${rivet.mm(at.z)},${sample.pose.angle.show()}")
+    }
+    report
+}
+
+fn sweep(model: rivet.Model, motion: Motion) -> Report fails { rivet.Error } {
+    let travel = motion.travel(model)?
+    let report = Report.new("frame,${model.motor(travel.motor).unit.column()},first,second,contact,z_span_mm")
+    for found in rivet.motion.sweep(model, travel)? {
+        let moment = "${found.frame.index},${rivet.mm(found.frame.input)},"
+        if found.hits.is_empty() { report.line("$moment,,clear,") }
+        for hit in found.hits { report.hit(model, hit, moment) }
+    }
+    report
+}
+
+fn strokes(model: rivet.Model, motion: Motion) -> Report fails { rivet.Error } {
+    let travel = motion.travel(model)?
+    let report = Report.new("frame,${model.motor(travel.motor).unit.column()},instance,kind,travel_mm,lower_margin_mm,upper_margin_mm,orientation_deg,pressure_deg,branch,residual_um")
+    for stroke in rivet.motion.strokes(model, travel)? {
+        let start = "${stroke.frame.index},${rivet.mm(stroke.frame.input)},${model.instance(stroke.instance).name}"
+        match stroke.link {
+            .Slider { slide, rail } => report.line("$start,slider,${rivet.mm(slide.travel)},${rivet.mm(slide.travel - rail.low)},${rivet.mm(rail.high - slide.travel)},${stroke.angle.show()},${rivet.six_places(slide.pressure)},${if slide.tangent { "tangent" } else { rail.branch.name() }},${rivet.six_places(slide.residual)}"),
+            .Span(reach) => report.line("$start,span,,,,${stroke.angle.show()},,,${rivet.six_places(reach.residual)}"),
+        }
+    }
+    report
+}
+
+priv fn spot(p: rivet.Spot) -> str { "${nanometre_places(p.x)},${nanometre_places(p.y)},${nanometre_places(p.z)}" }
+
+fn gauging(model: rivet.Model, motion: Motion, pair: Pair) -> Report fails { rivet.Error } {
+    let travel = motion.travel(model)?
+    let probe = rivet.motion.Probe.new(model, pair.first, pair.second, pair.required)?
+    let report = Report.new("frame,${model.motor(travel.motor).unit.column()},first,second,contact,required_mm,gap_mm,result,ax_mm,ay_mm,az_mm,bx_mm,by_mm,bz_mm")
+    let required = rivet.mm(probe.minimum)
+    let frames = travel.frames(model)?
+    let found = rivet.motion.gauge(model, travel, probe)?
+    for i in 0..frames.len() {
+        let reading = found.readings[i]
+        if reading.short { report.object() }
+        report.line("$i,${rivet.mm(frames[i].input)},${pair.first},${pair.second},${reading.contact.name()},$required,${nanometre_places(reading.gap)},${if reading.short { "fail" } else { "pass" }},${spot(reading.first)},${spot(reading.second)}")
+    }
+    report
+}
+
+fn Stock.board(stock: Stock) -> rivet.nest.Board {
+    rivet.nest.Board { width: stock.width.um, height: stock.height.um, gap: stock.gap.um, margin: stock.margin.um, grain: stock.grain }
+}
+
+fn nest(model: rivet.Model, stock: Stock) -> Report fails { rivet.Error } {
+    let board = stock.board()
+    let report = Report.new("sheet,material,stock_mm,part,copy,left_mm,bottom_mm,angle_deg,width_mm,height_mm,sheet_use_pct")
+    let number: u64 = 0
+    for sheet in rivet.nest.plan(model, board, stock.sets)? {
+        number += 1
+        for piece in sheet.pieces {
+            let part = model.part(piece.part)
+            let size = piece.size()
+            report.line("$number,${material_name(part)},${rivet.mm(part.height)},${part.name},${piece.copy},${rivet.mm(piece.slot.x)},${rivet.mm(piece.slot.y)},${if piece.slot.turned { "90" } else { "0" }},${rivet.mm(size.width)},${rivet.mm(size.height)},${sheet.used_percent(board)}")
+        }
+    }
+    report
+}
+
+fn inspection(scan: rivet.stl.Scan) -> Report fails { rivet.Error } {
+    let topology = scan.mesh.topology()?
+    let bounds = rivet.Bounds.of(scan.mesh.vertices)
+    let report = Report { text: "" }
+    report.line("format=${scan.format.name()} vertices=${scan.mesh.vertices.len()} triangles=${scan.mesh.triangles.len()} shells=${topology.shells} handles=${topology.handles}")
+    report.line("low_mm=(${bounds.low.show()}) high_mm=(${bounds.high.show()})")
+    report.line("snapped_vertices=${scan.snapped} missing_normals=${scan.unknown} opposed_normals=${scan.opposed}")
+    if scan.opposed > 0 { report.object() }
+    let number: u64 = 0
+    for shell in scan.mesh.shells(topology) {
+        number += 1
+        if shell.volume6 <= 0.0 { report.object() }
+        report.line("shell=$number triangles=${shell.triangles} area_mm2=${rivet.six_places(shell.twice_area / 2e6)} signed_mm3=${rivet.six_places(shell.volume6 / 6e9)}")
+    }
+    report
+}
+
+fn block(width: Length, depth: Length, height: Length) -> Report fails { rivet.Error } {
+    let size = rivet.Point { x: width.um, y: depth.um, z: height.um }
+    let mesh = rivet.Mesh.block(size)?
+    let area = 2 * (size.x * size.y + size.y * size.z + size.z * size.x)
+    Report { text: "size_mm=${rivet.mm(size.x)},${rivet.mm(size.y)},${rivet.mm(size.z)} vertices=${mesh.vertices.len()} triangles=${mesh.triangles.len()} area_mm2=${rivet.fixed(area, 6)} volume_mm3=${rivet.fixed(size.x * size.y * size.z, 9)}\n" }
+}

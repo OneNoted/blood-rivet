@@ -1,0 +1,68 @@
+namespace rivet.cut
+
+const LOOSE_MARGIN: i64 = 500
+
+@derive(Copy, Eq)
+pub enum Layer {
+    Outer
+    Inner
+}
+
+pub struct Contour {
+    pub name: str
+    pub layer: Layer
+    pub ring: Vec<rivet.Point>
+}
+
+pub struct Outline {
+    pub title: str
+    pub bounds: rivet.Bounds
+    pub margin: i64
+    pub contours: Vec<Contour>
+}
+
+pub fn part(part: rivet.Part) -> Outline {
+    let outline = Outline { title: part.name.clone(), bounds: rivet.Bounds.of(part.profile.corners), margin: LOOSE_MARGIN, contours: [] }
+    outline.add("", part.profile, .Inner)
+    outline.add("", part.profile, .Outer)
+    outline
+}
+
+pub fn sheet(model: rivet.Model, board: rivet.nest.Board, sheet: rivet.nest.Sheet, number: u64) -> Outline {
+    let bounds = rivet.Bounds { low: rivet.ORIGIN, high: rivet.xy(board.width, board.height) }
+    let outline = Outline { title: "Sheet $number", bounds, margin: 0, contours: [] }
+    for layer in [Layer.Inner, Layer.Outer] {
+        for piece in sheet.pieces {
+            let part = model.part(piece.part)
+            outline.add("${part.name}-${piece.copy}-", piece.profile(part), layer)
+        }
+    }
+    outline
+}
+
+priv fn Outline.add(mut outline: Outline, prefix: str, shape: rivet.Profile, layer: Layer) {
+    if layer is .Outer {
+        outline.contours.push(Contour { name: "${prefix}outline", layer, ring: shape.ring(0).to_vec() })
+        return
+    }
+    for hole in 1..shape.rings() {
+        outline.contours.push(Contour { name: "${prefix}hole-$hole", layer, ring: shape.ring(hole).to_vec() })
+    }
+}
+
+pub fn Outline.svg(outline: Outline) -> str {
+    let low = outline.bounds.low
+    let size = outline.bounds.size()
+    let width = rivet.mm(size.x + 2 * outline.margin)
+    let height = rivet.mm(size.y + 2 * outline.margin)
+    let left = rivet.mm(low.x - outline.margin)
+    let top = rivet.mm(-outline.bounds.high.y - outline.margin)
+    let out = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"${width}mm\" height=\"${height}mm\" viewBox=\"$left $top $width $height\">\n"
+    out.push("<title>${outline.title}</title>\n<g stroke=\"#000\" stroke-width=\"0.1\" fill=\"none\">\n")
+    for contour in outline.contours {
+        let path = std.text.join(["${rivet.mm(p.x)} ${rivet.mm(-p.y)}" for p in contour.ring], "L")
+        out.push("<path id=\"${contour.name}\" d=\"M${path}Z\"/>\n")
+    }
+    out.push("</g>\n</svg>\n")
+    out
+}

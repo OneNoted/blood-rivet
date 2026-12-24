@@ -1,0 +1,98 @@
+namespace rivet.motion
+
+priv fn run(motor: str, intervals: u64, model: rivet.Model) -> Travel fails { rivet.Error } { Travel.new(model, motor, intervals)? }
+
+test "a sweep finds a collision between two clear ends" {
+    let model = rivet.built(rivet.SWINGING_BAR, [])?
+    let found = sweep(model, run("alpha", 2, model)?)?
+    assert found[0].hits.is_empty() && found[2].hits.is_empty()
+    assert found[1].frame.input == 90_000 && found[1].hits[0].contact is .Overlap && found[1].hits[0].depth == 2_000
+    assert model.instances[0].pose.angle.millidegrees == 0
+}
+
+test "a track visits both ends and leaves the other motors alone" {
+    let model = rivet.built(rivet.SWINGING_BAR, ["alpha=10"])?
+    let path = [(s.frame.input, s.pose.origin.x, s.pose.origin.y) for s in track(model, run("alpha", 2, model)?, model.find_socket("arm", "end")?)?]
+    assert path == [(0, 10_000, 0), (90_000, 0, 10_000), (180_000, -10_000, 0)]
+    let two = rivet.built("${rivet.CHAIN}\nmotor trim 5 0 180\ndrive c trim 2 1", ["trim=15"])?
+    assert track(two, run("time", 2, two)?, two.find_socket("c", "origin")?)?[1].pose.angle.millidegrees == 210_000
+}
+
+test "a drafting arm keeps its pen upright on the forward solution" (seed: u64) {
+    let random = std.rand.seeded(seed)
+    let reach = random.range_i64(30_000, 60_000)
+    let shoulder = random.range_i64(-40, 40)
+    let elbow = random.range_i64(-80, 80)
+    let bar = "part bar\npoint -1 -1\npoint 61 -1\npoint 61 1\npoint -1 1\ndatum end ${rivet.mm(reach)} 0 3\nextrude 2\n"
+    let model = rivet.built("${bar}place upper bar 0 0 0 $shoulder\nmate lower bar origin upper end $elbow\nmotor swing 0 -50 90\ndrive upper swing 1 1\ndrive lower swing -2 1", [])?
+    for sample in track(model, run("swing", 70, model)?, model.find_socket("lower", "end")?)? {
+        let first = rivet.Angle { millidegrees: shoulder * 1_000 + sample.frame.input }.radians()
+        let second = rivet.Angle { millidegrees: (shoulder + elbow) * 1_000 - sample.frame.input }.radians()
+        let x = reach.to_f64() * (first.cos() + second.cos())
+        let y = reach.to_f64() * (first.sin() + second.sin())
+        assert (sample.pose.origin.x.to_f64() - x).abs() <= 1.01 && (sample.pose.origin.y.to_f64() - y).abs() <= 1.01 && sample.pose.origin.z == 6_000
+    }
+}
+
+test "motions need a motor, 1 to 720 intervals and a wide enough range" {
+    let model = rivet.built(rivet.SWINGING_BAR, [])?
+    for intervals in [0u64, 721] { assert (try run("alpha", intervals, model)) is .Err(.IntervalCount) }
+    assert (try run("beta", 1, model)) is .Err(.Unknown { kind: .Motor, .. })
+    let short = rivet.built("${rivet.LEVER}place a lever 0 0 0\nmotor arc 0 0 0.002\ndrive a arc 1 1", [])?
+    assert (try sweep(short, run("arc", 3, short)?)) is .Err(.TooManyIntervals)
+}
+
+test "a motion that fails says when and where" {
+    let model = rivet.built("${rivet.LEVER}place link lever 0 990 0\nmotor time 0 0 180\ndrive link time 1 1", [])?
+    let message = try {
+        let _ = sweep(model, run("time", 2, model)?)?
+        "accepted"
+    } catch { error => error.message() }
+    assert message == "frame 1 at 90.000 degrees: line 9: link: a point lies outside the work area of 1000 mm to each side"
+}
+
+test "strokes list travel, margins and pressure at every frame" {
+    let model = rivet.built(rivet.LINKAGE, [])?
+    let found = strokes(model, run("swing", 4, model)?)?
+    assert found.len() == 10
+    let .Slider { slide, rail } = found[2].link else { return }
+    assert slide.travel == 4_000 && rail.high - slide.travel == 4_000 && rivet.six_places(slide.pressure) == "36.869898"
+    assert found[3].angle.millidegrees == -36_870 && found[3].link is .Span(_)
+    let timed = rivet.built("${rivet.CRANK}slider shoe pin origin frame axis crank throw 3 backward -6 6\nmotor seconds 0 0 60 s\ndrive crank seconds 6 1", [])?
+    let tangents: u64 = 0
+    for s in strokes(timed, run("seconds", 8, timed)?)? { if s.link is .Slider { slide, .. } && slide.tangent { tangents += 1 } }
+    assert tangents == 2
+    let plain = rivet.built(rivet.SWINGING_BAR, [])?
+    assert (try strokes(plain, run("alpha", 1, plain)?)) is .Err(.NoLinkage)
+}
+
+const FENCE: str = "param reserve 2\npart pad\npoint -1 -1\npoint 1 -1\npoint 1 1\npoint -1 1\ndatum tip 5 0 0\nextrude 1\nplace hub pad 0 0 0\nmate tip pad origin hub tip\nplace fence pad -9 0 0\nmotor spin 0 0 360\ndrive hub spin 1 1\ndrive tip spin -1 1"
+
+test "a gauge finds the closest frame and counts the short ones" {
+    let model = rivet.built(FENCE, [])?
+    let clean = gauge(model, run("spin", 4, model)?, Probe.new(model, "tip", "fence", "reserve")?)?
+    assert clean.failures == 0 && clean.closest == 2 && clean.readings[2].gap == 2_000.0
+    assert clean.readings[2].first.x == -6_000.0 && clean.readings[2].second.x == -8_000.0
+    let strict = gauge(model, run("spin", 4, model)?, Probe.new(model, "tip", "fence", "reserve+0.001")?)?
+    assert strict.failures == 1 && strict.readings[2].short
+    let crank = rivet.built(rivet.LINKAGE, [])?
+    assert gauge(crank, run("swing", 3, crank)?, Probe.new(crank, "frame", "crank", "0")?)?.failures == 4
+    assert (try Probe.new(model, "tip", "tip", "1")) is .Err(.SameInstance)
+    assert (try Probe.new(model, "tip", "lost", "1")) is .Err(.Unknown { .. })
+    assert (try Probe.new(model, "tip", "fence", "-1")) is .Err(.NegativeGap)
+}
+
+test "a trail holds the swept bounds and joins collisions that go on" {
+    let model = rivet.built(rivet.SWINGING_BAR, [])?
+    let found = follow(model, Watch { motor: "alpha", intervals: 36, instance: "arm", datum: "end" }, .Some(Guard { first: "arm", second: "stop", gap: "1" }))?
+    assert found.samples.len() == 37 && found.bounds.low.x == -10_049 && found.bounds.high == rivet.Point { x: 10_049, y: 10_049, z: 2_000 }
+    assert found.collisions.len() == 1 && found.collisions[0].start == 16 && found.collisions[0].end == 20 && found.affected == 5
+    assert found.gauge.get()?.failures >= 5
+}
+
+test "requests on one line read back" {
+    assert Watch.parse("swing:40:tool:tip") == .Some(Watch { motor: "swing", intervals: 40, instance: "tool", datum: "tip" })
+    assert Guard.parse("a:b:reserve+1") == .Some(Guard { first: "a", second: "b", gap: "reserve+1" })
+    for text in ["", "x:1:y", "x:1.5:y:z", "x::y:z", "x:1:y:z:w"] { assert Watch.parse(text).is_none() }
+    for text in ["", "a:b", "a::1", "a:b:1:2"] { assert Guard.parse(text).is_none() }
+}

@@ -1,0 +1,30 @@
+namespace rivet.motion
+
+pub type Intervals = u64 where self >= 1 && self <= 720
+
+@derive(Copy)
+pub struct Travel {
+    pub motor: rivet.MotorId
+    pub intervals: Intervals
+}
+
+@derive(Copy, std.Json)
+pub struct Frame {
+    pub index: u64
+    pub input: i64
+}
+
+pub fn Travel.frames(travel: Travel, model: rivet.Model) -> Vec<Frame> fails { rivet.Error } {
+    let motor = model.motor(travel.motor)
+    let range = motor.high - motor.low
+    let count = travel.intervals.to_i64()
+    if range < count { fail .TooManyIntervals }
+    [Frame { index, input: motor.low + rivet.quotient(range * index.to_i64(), count) } for index in 0..travel.intervals + 1]
+}
+
+pub fn Travel.pose(travel: Travel, mut model: rivet.Model, frame: Frame) fails { rivet.Error } {
+    model.motors[travel.motor.index].value = frame.input
+    try { model.solve()? } catch {
+        error => fail .AtFrame { frame: frame.index, input: frame.input, unit: model.motor(travel.motor).unit, error },
+    }
+}

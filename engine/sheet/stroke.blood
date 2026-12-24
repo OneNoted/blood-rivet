@@ -1,0 +1,142 @@
+namespace rivet.sheet
+
+const PLOT_LEFT: i64 = 34_000
+const PLOT_WIDTH: i64 = 160_000
+const PLOT_HEIGHT: i64 = 54_000
+const GRID_STEPS: i64 = 4
+
+const STROKE_STYLE: str = r##"<style>text{font-family:DejaVu Sans,sans-serif;fill:#162e3e;font-size:3px}.small,.value{font-family:DejaVu Sans Mono,monospace}.small{font-size:2.7px}.value{font-size:3.5px}.title{font-size:5.5px;font-weight:bold}.label{letter-spacing:.3px;font-weight:bold;fill:#125f70;font-size:2.8px}.grid{stroke:#aec0c7;stroke-width:.2}.stop{stroke:#bc5133;stroke-dasharray:1.75 1;stroke-width:.3}</style>
+<rect width="297" height="210" fill="white"/><path stroke="#183242" stroke-width=".35" fill="none" d="M8 8H289V202H8ZM8 23H289M203 8V186M8 186H289"/>
+"##
+
+@derive(Copy)
+priv struct Reading {
+    input: i64
+    travel: i64
+    pressure: i64
+    residual: i64
+    tangent: bool
+}
+
+pub fn stroke(model: rivet.Model, travel: rivet.motion.Travel, slider: rivet.InstanceId) -> str fails { rivet.Error } {
+    let item = model.instance(slider)
+    let .Slider { rail, .. } = item.joint else { fail .NotASlider { name: item.name.clone() } }
+    let motor = model.motor(travel.motor)
+    let readings = readings_of(rivet.motion.strokes(model, travel)?, slider)
+    let canvas = Canvas { out: PAPER }
+    canvas.raw("<title>Stroke of ${item.name}</title>")
+    canvas.raw(STROKE_STYLE)
+    canvas.text(13_000, 17_500, .Start, "title", model.design ?? "Slider")
+    canvas.text(198_000, 17_100, .End, "small", item.name)
+    canvas.text(208_000, 17_100, .Start, "label", "STROKE DIAGRAM")
+    canvas.text(285_000, 17_100, .End, "small", "${readings.len()} samples")
+    let lowest = first_most(readings, { r => -r.travel })
+    let highest = first_most(readings, { r => r.travel })
+    let steepest = first_most(readings, { r => r.pressure })
+    let worst = first_most(readings, { r => r.residual })
+    let peak = readings[steepest].pressure
+    canvas.plot(
+        Plot { motor, title: "01   GUIDE POSITION (mm)", ink: "#006c73", top: 42_000, low: rail.low, high: rail.high, stops: true },
+        [(r.input, r.travel) for r in readings], [lowest, highest],
+    )
+    canvas.plot(
+        Plot { motor, title: "02   PRESSURE ANGLE (degrees)", ink: "#b35127", top: 118_000, low: 0, high: std.num.max(5_000, (peak + 4_999) / 5_000 * 5_000), stops: false },
+        [(r.input, r.pressure) for r in readings], [steepest],
+    )
+    let low = readings[lowest]
+    let high = readings[highest]
+    let unit = motor.unit.name()
+    let tangencies: u64 = 0
+    for reading in readings { if reading.tangent { tangencies += 1 } }
+    canvas.metrics([
+        ("STROKE", "${rivet.mm(high.travel - low.travel)} mm", "")
+        ("MINIMUM", "${rivet.mm(low.travel)} mm", "${rivet.mm(low.input)} $unit")
+        ("MAXIMUM", "${rivet.mm(high.travel)} mm", "${rivet.mm(high.input)} $unit")
+        ("LOWER MARGIN", "${rivet.mm(low.travel - rail.low)} mm", "")
+        ("UPPER MARGIN", "${rivet.mm(rail.high - high.travel)} mm", "")
+        ("PEAK ANGLE", "${rivet.mm(peak)}°", "${rivet.mm(readings[steepest].input)} $unit")
+        ("PEAK RADIAL ERROR", "${rivet.fixed(readings[worst].residual, 6)} µm", "${rivet.mm(readings[worst].input)} $unit")
+        ("BRANCH", if rail.branch is .Forward { "Forward" } else { "Backward" }, "$tangencies tangencies")
+    ])
+    canvas.text(13_000, 195_500, .Start, "small", "Input   ${motor.name}   ${rivet.mm(motor.low)} to ${rivet.mm(motor.high)} $unit")
+    canvas.text(285_000, 195_500, .End, "small", "Dashed lines mark stops. Extrema refer to sampled inputs only.")
+    canvas.finish()
+}
+
+priv fn readings_of(strokes: Vec<rivet.motion.Stroke>, slider: rivet.InstanceId) -> Vec<Reading> {
+    let readings: Vec<Reading> = []
+    for stroke in strokes {
+        if stroke.instance != slider { continue }
+        let .Slider { slide, .. } = stroke.link else { continue }
+        readings.push(Reading {
+            input: stroke.frame.input
+            travel: slide.travel
+            pressure: rivet.rounded(slide.pressure * 1_000.0)
+            residual: rivet.rounded(slide.residual * 1e6)
+            tangent: slide.tangent
+        })
+    }
+    readings
+}
+
+priv fn first_most(readings: Vec<Reading>, size: Reading -> i64) -> u64 {
+    let best: u64 = 0
+    for i in 0..readings.len() { if size(readings[i]) > size(readings[best]) { best = i } }
+    best
+}
+
+priv struct Plot {
+    motor: view rivet.Motor
+    title: str
+    ink: str
+    top: i64
+    low: i64
+    high: i64
+    stops: bool
+}
+
+priv fn Plot.paper(plot: Plot, input: i64, value: i64) -> rivet.Point {
+    let motor = plot.motor
+    let y = if plot.low == plot.high { PLOT_HEIGHT / 2 } else { rivet.quotient((plot.high - value) * PLOT_HEIGHT, plot.high - plot.low) }
+    rivet.xy(PLOT_LEFT + rivet.quotient((input - motor.low) * PLOT_WIDTH, motor.high - motor.low), plot.top + y)
+}
+
+priv fn Canvas.plot(mut canvas: Canvas, plot: Plot, points: Vec<(i64, i64)>, marked: [u64]) {
+    canvas.text(13_000, plot.top - 8_500, .Start, "label", plot.title)
+    canvas.text(194_000, plot.top - 8_500, .End, "small", "Input (${plot.motor.unit.input_name()})")
+    canvas.grid(plot)
+    let path = [plot.paper(input, value) for (input, value) in points]
+    canvas.raw("<path fill=\"none\" stroke=\"${plot.ink}\" stroke-width=\".6\" stroke-linejoin=\"round\" d=\"M${std.text.join(["${rivet.mm(p.x)} ${rivet.mm(p.y)}" for p in path], "L")}\"/>\n")
+    for index in marked {
+        canvas.raw("<circle cx=\"${rivet.mm(path[index].x)}\" cy=\"${rivet.mm(path[index].y)}\" r=\"1.35\" fill=\"${plot.ink}\" stroke=\"white\" stroke-width=\".25\"/>\n")
+    }
+}
+
+priv fn Canvas.grid(mut canvas: Canvas, plot: Plot) {
+    let motor = plot.motor
+    canvas.raw("<rect x=\"34\" y=\"${rivet.mm(plot.top)}\" width=\"160\" height=\"54\" fill=\"#f1f5f6\"/>\n")
+    let columns = std.num.min(GRID_STEPS, motor.high - motor.low)
+    for i in 0..columns + 1 {
+        let value = motor.low + rivet.quotient((motor.high - motor.low) * i, columns)
+        let x = plot.paper(value, plot.high).x
+        canvas.line(x, plot.top, 0, PLOT_HEIGHT, "grid")
+        canvas.text(x, plot.top + 59_500, .Middle, "small", rivet.mm(value))
+    }
+    let rows = std.num.min(GRID_STEPS, plot.high - plot.low)
+    for i in 0..rows + 1 {
+        let value = plot.low + rivet.quotient((plot.high - plot.low) * i, std.num.max(1, rows))
+        let y = plot.paper(motor.low, value).y
+        canvas.line(PLOT_LEFT, y, PLOT_WIDTH, 0, if plot.stops && (i == 0 || i == rows) { "stop" } else { "grid" })
+        canvas.text(32_000, y + 1_000, .End, "small", rivet.mm(value))
+    }
+}
+
+priv fn Canvas.metrics(mut canvas: Canvas, metrics: [(str, str, str)]) {
+    let y: i64 = 34_000
+    for (label, value, input) in metrics {
+        canvas.text(208_000, y, .Start, "label", label)
+        canvas.text(208_000, y + 6_700, .Start, "value", value)
+        if !input.is_empty() { canvas.text(285_000, y + 6_700, .End, "small", input) }
+        y += 19_000
+    }
+}

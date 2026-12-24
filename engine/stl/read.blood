@@ -1,0 +1,131 @@
+namespace rivet.stl
+
+const PREAMBLE_BYTES: u64 = HEADER_BYTES + 4
+
+@derive(Copy, Eq, std.Enum)
+pub enum Format {
+    Ascii
+    Binary
+}
+
+pub struct Scan {
+    pub format: Format
+    pub mesh: rivet.Mesh = rivet.Mesh {}
+    pub snapped: u64 = 0
+    pub opposed: u64 = 0
+    pub unknown: u64 = 0
+    priv seen: Map<rivet.Point, u64> = Map.new()
+}
+
+pub fn read(bytes: [u8]) -> Scan fails { rivet.Error } {
+    if bytes.len() >= PREAMBLE_BYTES {
+        let count = std.bytes.load_u32_le(bytes, HEADER_BYTES).to_u64()
+        if bytes.len() == PREAMBLE_BYTES + FACET_BYTES * count { return read_binary(bytes, count)? }
+        if bytes[..PREAMBLE_BYTES].any({ byte => byte == 0 }) { fail .StlSize }
+    }
+    let text = std.text.from_utf8_slice(bytes) ?? fail .NotStl
+    read_ascii(text)?
+}
+
+priv fn read_binary(bytes: [u8], count: u64) -> Scan fails { rivet.Error } {
+    let scan = Scan { format: .Binary }
+    for i in 0..count {
+        let at = PREAMBLE_BYTES + FACET_BYTES * i
+        let normal = load_vector(bytes, at)
+        let corners = [load_vector(bytes, at + 12), load_vector(bytes, at + 24), load_vector(bytes, at + 36)]
+        try { scan.add(normal, corners)? } catch { error => fail .InFacet { facet: i + 1, error } }
+    }
+    if count == 0 { fail .EmptyMesh }
+    scan
+}
+
+priv fn load_vector(bytes: [u8], at: u64) -> [f64; 3] {
+    [load_float(bytes, at), load_float(bytes, at + 4), load_float(bytes, at + 8)]
+}
+
+priv fn load_float(bytes: [u8], at: u64) -> f64 { std.f32.from_bits(std.bytes.load_u32_le(bytes, at)).to_f64() }
+
+priv struct Records {
+    lines: Vec<str>
+    line: u64 = 0
+}
+
+priv fn read_ascii(text: str) -> Scan fails { rivet.Error } {
+    let scan = Scan { format: .Ascii }
+    let records = Records { lines: text.split("\n") }
+    try {
+        while records.next() is .Some(header) {
+            if header[0] != "solid" { fail .StlRecord { expected: "solid" } }
+            while records.read_facet(mut scan)? {}
+        }
+    } catch { error => fail .AtLine { line: records.line, error } }
+    if scan.mesh.triangles.is_empty() { fail .EmptyMesh }
+    scan
+}
+
+priv fn Records.next(mut records: Records) -> Option<Vec<str>> {
+    while records.line < records.lines.len() {
+        records.line += 1
+        let words = std.text.ascii_lower_str(records.lines[records.line - 1]).split_whitespace()
+        if !words.is_empty() { return .Some(words) }
+    }
+    .None
+}
+
+priv fn Records.expect(mut records: Records, wanted: str) fails { rivet.Error } {
+    let words = records.next() ?? fail .StlEnds
+    if std.text.join(words, " ") != wanted { fail .StlRecord { expected: wanted.clone() } }
+}
+
+priv fn Records.read_facet(mut records: Records, mut scan: Scan) -> bool fails { rivet.Error } {
+    let words = records.next() ?? fail .StlEnds
+    if words[0] == "endsolid" { return false }
+    if words.len() != 5 || words[0] != "facet" || words[1] != "normal" { fail .StlRecord { expected: "facet normal or endsolid" } }
+    let normal = numbers(words)?
+    records.expect("outer loop")?
+    let corners = [records.vertex()?, records.vertex()?, records.vertex()?]
+    records.expect("endloop")?
+    records.expect("endfacet")?
+    scan.add(normal, corners)?
+    true
+}
+
+priv fn Records.vertex(mut records: Records) -> [f64; 3] fails { rivet.Error } {
+    let words = records.next() ?? fail .StlEnds
+    if words.len() != 4 || words[0] != "vertex" { fail .StlRecord { expected: "vertex X Y Z" } }
+    numbers(words)?
+}
+
+priv fn numbers(words: Vec<str>) -> [f64; 3] fails { rivet.Error } {
+    let values: [f64; 3] = [0.0, 0.0, 0.0]
+    let start = words.len() - 3
+    for i in 0..3 { values[i] = std.num.parse_f64(words[start + i]) ?? fail .StlRecord { expected: "three numbers" } }
+    values
+}
+
+priv fn Scan.add(mut scan: Scan, normal: [f64; 3], corners: [[f64; 3]; 3]) fails { rivet.Error } {
+    if scan.mesh.triangles.len() >= rivet.MAX_TRIANGLES { fail .TooManyTriangles }
+    if !normal.all({ n => n.is_finite() }) { fail .BadNormal }
+    let triangle = rivet.Triangle { a: scan.weld(corners[0])?, b: scan.weld(corners[1])?, c: scan.weld(corners[2])? }
+    let actual = scan.mesh.normal(triangle)
+    if actual == rivet.ORIGIN { fail .FlatTriangle }
+    if normal[0] == 0.0 && normal[1] == 0.0 && normal[2] == 0.0 {
+        scan.unknown += 1
+    } else {
+        let agreement = actual.x.to_f64() * normal[0] + actual.y.to_f64() * normal[1] + actual.z.to_f64() * normal[2]
+        if !agreement.is_finite() { fail .BadNormal }
+        if agreement <= 0.0 { scan.opposed += 1 }
+    }
+    scan.mesh.triangles.push(triangle)
+}
+
+priv fn Scan.weld(mut scan: Scan, corner: [f64; 3]) -> u64 fails { rivet.Error } {
+    if !corner.all({ n => n.abs() <= 1_000.0 }) { fail .OutsideWorkArea }
+    let p = rivet.Point { x: rivet.rounded(corner[0] * 1_000.0), y: rivet.rounded(corner[1] * 1_000.0), z: rivet.rounded(corner[2] * 1_000.0) }
+    if corner[0] != p.x.to_f64() / 1_000.0 || corner[1] != p.y.to_f64() / 1_000.0 || corner[2] != p.z.to_f64() / 1_000.0 { scan.snapped += 1 }
+    if scan.seen.lookup(p) is .Some(index) { return index }
+    let index = scan.mesh.vertices.len()
+    scan.seen.insert(p, index)
+    scan.mesh.vertices.push(p)
+    index
+}

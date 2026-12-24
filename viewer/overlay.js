@@ -1,10 +1,12 @@
-function niceDistance(camera) {
+import {turnAngle} from "./render.js";
+
+export function niceDistance(camera) {
     const target = 74 / camera.scale;
     const power = 10 ** Math.floor(Math.log10(target));
     return [1, 2, 5, 10].find(x => power * x >= target) * power;
 }
 
-function drawBackground(ctx, w, h, camera, grid) {
+export function drawBackground(ctx, w, h, camera, grid) {
     const shade = ctx.createRadialGradient(w / 2, h / 3, 0, w / 2, h / 2, Math.hypot(w, h) / 1.65);
     shade.addColorStop(0, "#203342");
     shade.addColorStop(1, "#101c26");
@@ -39,7 +41,7 @@ function drawBackground(ctx, w, h, camera, grid) {
     ctx.restore();
 }
 
-function drawOverlay(ctx, w, h, camera, visible, markers, selected) {
+export function drawOverlay(ctx, w, h, camera, visible, markers, selected) {
     ctx.font = "600 11px monospace";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -93,23 +95,15 @@ function drawOverlay(ctx, w, h, camera, visible, markers, selected) {
     ctx.fillText(label, right - span / 2, h - 36);
 }
 
-function activeTrail(view, assembly) {
-    const {scene, state} = assembly;
+export function activeTrail(view, {scene, motors}) {
     const t = scene.trail;
-    if (!t || !view.trails || view.hidden.has(t.instance) || view.explode || view.cut !== 100) return null;
-    const altered = scene.motors.some((m, i) => i !== t.motor && m.value !== state.motors[i]);
-    if (altered) return null;
-    for (const [i, item] of scene.instances.entries()) {
-        if (item.constraint) continue;
-        const pose = item.mate ? [item.mate[3]] : item.reference;
-        if (pose.some((v, k) => v !== state.offsets[i][k])) return null;
-    }
-    return t;
+    if (!t || !view.trails || view.hidden.has(t.socket.instance) || view.explode || view.cut !== 100) return null;
+    return scene.motors.some((m, i) => i !== t.motor && m.value !== motors[i]) ? null : t;
 }
 
-function trailBounds(trail) {
-    const [a, b] = trail.box;
-    const points = trail.samples.map(s => s.slice(1, 4));
+export function trailBounds(trail) {
+    const [a, b] = trail.corners;
+    const points = trail.samples.map(s => s.at);
     for (const x of [a[0], b[0]]) {
         for (const y of [a[1], b[1]]) {
             for (const z of [a[2], b[2]]) points.push([x, y, z]);
@@ -118,7 +112,7 @@ function trailBounds(trail) {
     return points;
 }
 
-function drawTrail(ctx, view, assembly) {
+export function drawTrail(ctx, view, assembly) {
     const trail = activeTrail(view, assembly);
     view.samples = [];
     if (!trail) return;
@@ -128,9 +122,9 @@ function drawTrail(ctx, view, assembly) {
     };
     ctx.save();
     ctx.beginPath();
-    for (const [value, x, y, z] of trail.samples) {
-        const pos = project([x, y, z]);
-        view.samples.push({pos, value});
+    for (const {input, at} of trail.samples) {
+        const pos = project(at);
+        view.samples.push({pos, value: input});
         ctx.lineTo(...pos);
     }
     ctx.lineJoin = "round";
@@ -153,7 +147,7 @@ function drawTrail(ctx, view, assembly) {
         ctx.arc(...view.samples[k].pos, 3.8, 0, Math.PI * 2);
         ctx.fill();
     }
-    const current = project(assembly.bodies[trail.instance].datums[trail.datum]);
+    const current = project(assembly.bodies[trail.socket.instance].datums[trail.socket.datum]);
     ctx.beginPath();
     ctx.arc(...current, 6, 0, Math.PI * 2);
     ctx.fillStyle = "#ffbd4b";
@@ -163,7 +157,7 @@ function drawTrail(ctx, view, assembly) {
     ctx.restore();
 }
 
-function seekSample(view, assembly, x, y) {
+export function seekSample(view, assembly, x, y) {
     if (!activeTrail(view, assembly)) return null;
     let distance = 10, target = null;
     for (const {pos, value} of view.samples) {

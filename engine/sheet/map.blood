@@ -1,0 +1,106 @@
+namespace rivet.sheet
+
+const ROWS: u64 = 12
+const PANEL_WIDTH: i64 = 179_000
+const PANEL_HEIGHT: i64 = 135_000
+const BADGE_ROOM: i64 = 9_000
+
+const MAP_STYLE: str = r##"<style>text{font-family:DejaVu Sans,sans-serif;fill:#183242;font-size:3px}.title{font-weight:bold;font-size:5.2px}.label{font-weight:bold;fill:#155e6b;letter-spacing:.35px;font-size:2.7px}.mono,.badge,.small,.long{font-family:DejaVu Sans Mono,monospace}.small{font-size:2.55px}.long{font-size:1.55px}.badge{fill:white}</style>
+<rect width="297" height="210" fill="white"/><path stroke="#183242" stroke-width=".35" fill="none" d="M8 8H289V202H8ZM8 23H289M203 8V202M8 185H289"/>
+"##
+
+pub struct Picking {
+    pub board: rivet.nest.Board
+    pub sheets: Vec<rivet.nest.Sheet>
+    pub number: u64
+    pub page: u64
+}
+
+pub fn picking(model: rivet.Model, picking: Picking) -> str fails { rivet.Error } {
+    let sheet = rivet.nest.numbered(picking.sheets, picking.number)?
+    let pages = (sheet.pieces.len() + ROWS - 1) / ROWS
+    if picking.page == 0 || picking.page > pages { fail .NoSuchPage { pages } }
+    let board = picking.board
+    let stock = model.part(sheet.pieces[0].part)
+    let canvas = Canvas { out: PAPER }
+    canvas.raw("<title>Picking map ${picking.number}</title>")
+    canvas.raw(MAP_STYLE)
+    canvas.text(13_000, 17_500, .Start, "title", "Sheet ${picking.number} / ${picking.sheets.len()}")
+    canvas.text(76_000, 15_000, .Start, "mono", model.design ?? "Stock layout")
+    let material = if stock.material is .Some(material) { material.name.clone() } else { "Unspecified" }
+    canvas.text(76_000, 19_500, .Start, "small", "Material   $material")
+    canvas.text(208_000, 17_000, .Start, "label", "PICKING MAP")
+    canvas.text(285_000, 17_000, .End, "mono", "${picking.page} / $pages")
+    canvas.text(13_000, 30_500, .Start, "label", "STOCK     ${rivet.mm(board.width)} × ${rivet.mm(board.height)} × ${rivet.mm(stock.height)} mm")
+    canvas.text(198_000, 30_500, .End, "mono", "${sheet.used_percent(board)}% net")
+    canvas.text(207_000, 30_500, .Start, "label", "PART / COPY     LOWER LEFT (mm)")
+    let panel = panel(board)
+    canvas.board(board, panel)
+    let perimeter = 0.0
+    let loops: u64 = 0
+    for i in 0..sheet.pieces.len() {
+        let piece = sheet.pieces[i]
+        let part = model.part(piece.part)
+        let listed = i / ROWS + 1 == picking.page
+        if listed { canvas.piece_row(i, piece, part.name) }
+        canvas.piece(i, piece, piece.profile(part), panel, listed)
+        perimeter += part.profile.perimeter()
+        loops += part.profile.rings()
+    }
+    canvas.text(13_000, 180_000, .Start, "small", "Margin ${rivet.mm(board.margin)} mm     Gap ${rivet.mm(board.gap)} mm     ${if board.grain { "Grain locked" } else { "Quarter turns allowed" }}")
+    canvas.text(198_000, 180_000, .End, "label", "REFERENCE ONLY")
+    let facts: [(i64, str, str); 4] = [
+        (13_000, "YIELD", "${sheet.pieces.len()} pieces")
+        (70_000, "NET AREA", "${rivet.mm((sheet.twice_area + 1_000) / 2_000)} mm²")
+        (137_000, "CLOSED PATHS", "$loops")
+        (208_000, "CONTOUR LENGTH", "${rivet.mm(rivet.rounded(perimeter))} mm")
+    ]
+    for (x, label, value) in facts {
+        canvas.text(x, 192_000, .Start, "label", label)
+        canvas.text(x, 198_000, .Start, "mono", value)
+    }
+    canvas.finish()
+}
+
+priv fn panel(board: rivet.nest.Board) -> View {
+    let wide = board.width * PANEL_HEIGHT > board.height * PANEL_WIDTH
+    let scale = if wide { Scale { drawn: PANEL_WIDTH, real: board.width } } else { Scale { drawn: PANEL_HEIGHT, real: board.height } }
+    let width = scale.of(board.width)
+    let height = scale.of(board.height)
+    let left = 105_000 - width / 2
+    let top = 105_000 - height / 2
+    let bounds = rivet.Bounds { low: rivet.ORIGIN, high: rivet.xy(board.width, board.height) }
+    View { bounds, scale, left, right: left + width, top, bottom: top + height, upper: 0, lower: 0 }
+}
+
+priv fn Canvas.board(mut canvas: Canvas, board: rivet.nest.Board, panel: View) {
+    let width = rivet.mm(panel.right - panel.left)
+    let height = rivet.mm(panel.bottom - panel.top)
+    canvas.raw("<rect x=\"${rivet.mm(panel.left)}\" y=\"${rivet.mm(panel.top)}\" width=\"$width\" height=\"$height\" fill=\"#f0f3f5\" stroke=\"#183242\" stroke-width=\".25\"/>\n")
+    if board.margin == 0 { return }
+    let inset = panel.scale.of(board.margin)
+    let inner_width = rivet.mm(panel.scale.of(board.width - 2 * board.margin))
+    let inner_height = rivet.mm(panel.scale.of(board.height - 2 * board.margin))
+    canvas.raw("<rect x=\"${rivet.mm(panel.left + inset)}\" y=\"${rivet.mm(panel.top + inset)}\" width=\"$inner_width\" height=\"$inner_height\" fill=\"white\" stroke=\"#ad441e\" stroke-width=\".2\" stroke-dasharray=\"1 .6\"/>\n")
+}
+
+priv fn Canvas.piece(mut canvas: Canvas, index: u64, piece: rivet.nest.Piece, shape: rivet.Profile, panel: View, listed: bool) {
+    canvas.raw("<path fill=\"${if listed { body_color(index) } else { "#dfe6ea" }}\" stroke=\"#183242\" stroke-width=\".22\" fill-rule=\"evenodd\" d=\"")
+    let corners = [panel.paper(p) for p in shape.corners]
+    canvas.rings(shape, corners)
+    canvas.raw("\"/>\n")
+    let size = piece.size()
+    if !listed || panel.scale.of(size.width) < BADGE_ROOM || panel.scale.of(size.height) < BADGE_ROOM { return }
+    let center = panel.paper(rivet.xy(piece.slot.x + size.width / 2, piece.slot.y + size.height / 2))
+    canvas.raw("<circle cx=\"${rivet.mm(center.x)}\" cy=\"${rivet.mm(center.y)}\" r=\"3.8\" fill=\"#183242\"/>\n")
+    canvas.text(center.x, center.y + 1_000, .Middle, "badge", "${index + 1}")
+}
+
+priv fn Canvas.piece_row(mut canvas: Canvas, index: u64, piece: rivet.nest.Piece, name: str) {
+    let y = 38_000 + (index % ROWS).to_i64() * 12_000
+    canvas.raw("<rect x=\"207\" y=\"${rivet.mm(y - 3_400)}\" width=\"8\" height=\"8\" fill=\"${body_color(index)}\"/>\n")
+    canvas.text(211_000, y + 1_600, .Middle, "mono", "${index + 1}")
+    canvas.text(218_000, y, .Start, if name.len() > 29 { "long" } else { "mono" }, "$name #${piece.copy}")
+    canvas.text(218_000, y + 4_600, .Start, "small", "X ${rivet.mm(piece.slot.x)}     Y ${rivet.mm(piece.slot.y)}")
+    canvas.text(285_000, y + 4_600, .End, "small", if piece.slot.turned { "90°" } else { "0°" })
+}

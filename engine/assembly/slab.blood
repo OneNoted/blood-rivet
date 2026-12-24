@@ -1,0 +1,23 @@
+namespace rivet
+
+@derive(Copy)
+pub struct Slab {
+    pub instance: InstanceId
+    pub span: Span
+    pub bottom: i64
+    pub top: i64
+}
+
+pub fn Model.section(model: Model, plane: Plane) -> Vec<Slab> fails { Error } {
+    if model.instances.is_empty() { fail .NothingPlaced }
+    let slabs: Vec<Slab> = []
+    for id in model.instance_ids() {
+        let item = model.instance(id)
+        let part = model.part(item.part)
+        let bottom = item.pose.origin.z
+        for span in section_of(part.profile, item.vertices, plane) {
+            slabs.push(Slab { instance: id, span, bottom, top: bottom + part.height })
+        }
+    }
+    slabs
+}

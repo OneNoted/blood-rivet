@@ -1,0 +1,52 @@
+namespace rivet
+
+const ZERO: std.text.Char = std.text.Char('0')
+const TENS: [u64; 13] = [
+    1, 10, 100, 1_000, 10_000, 100_000, 1_000_000, 10_000_000, 100_000_000, 1_000_000_000,
+    10_000_000_000, 100_000_000_000, 1_000_000_000_000,
+]
+
+pub fn rounded(value: f64) -> i64 { value.round().to_i64() }
+
+pub fn quotient(numerator: i64, denominator: i64) -> i64 requires denominator > 0 {
+    let half = denominator / 2
+    if numerator < 0 { (numerator - half) / denominator } else { (numerator + half) / denominator }
+}
+
+pub fn fixed(value: i64, decimals: u64) -> str requires decimals > 0 && decimals < 13 {
+    let size = value.unsigned_abs()
+    let text = if value < 0 { "-" } else { "" }
+    text.push_u64(size / TENS[decimals])
+    text.push(".")
+    text.push_u64_pad_start(size % TENS[decimals], decimals, ZERO)
+    text
+}
+
+pub fn mm(micrometres: i64) -> str { fixed(micrometres, 3) }
+
+pub fn six_places(value: f64) -> str { fixed(rounded(value * 1_000_000.0), 6) }
+
+pub fn half(twice: i64, decimals: u64) -> str requires decimals > 0 && decimals < 13 {
+    "${fixed(twice / 2, decimals)}${if twice % 2 == 0 { "0" } else { "5" }}"
+}
+
+pub fn parse_length(text: str) -> Option<i64> {
+    let start: u64 = if text.starts_with("-") { 1 } else { 0 }
+    let value: i64 = 0
+    let point: Option<u64> = .None
+    for i in start..text.len() {
+        let c = text.byte(i)
+        if c == '.' && point.is_none() && i > start {
+            point = .Some(i)
+            continue
+        }
+        if !std.text.is_ascii_digit(c) { return .None }
+        value = value * 10 + (c - '0').to_i64()
+        if value > LIMIT { return .None }
+    }
+    let decimals = if point is .Some(at) { text.len() - at - 1 } else { 0 }
+    if start == text.len() || decimals > 3 || (point.is_some() && decimals == 0) { return .None }
+    value *= TENS[3 - decimals].to_i64()
+    if value > LIMIT { return .None }
+    .Some(if start == 1 { -value } else { value })
+}

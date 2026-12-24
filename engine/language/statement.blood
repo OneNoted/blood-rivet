@@ -1,0 +1,141 @@
+namespace rivet
+
+@derive(Copy, Eq, std.Enum)
+pub enum Statement {
+    Design
+    Param
+    Let
+    Require
+    Material
+    Part
+    Use
+    Datum
+    Point
+    Circle
+    Capsule
+    Gear
+    Hole
+    Bore
+    Slot
+    Bolts
+    Windows
+    Ticks
+    Extrude
+    Place
+    Mate
+    Slider
+    Span
+    Motor
+    Drive
+    Couple
+}
+
+pub fn Statement.form(statement: Statement) -> str {
+    match statement {
+        .Design => "design NAME",
+        .Param => "param NAME EXPRESSION",
+        .Let => "let NAME EXPRESSION",
+        .Require => "require LEFT < RIGHT [MESSAGE ...]",
+        .Material => "material NAME DENSITY RRGGBB",
+        .Part => "part NAME",
+        .Use => "use MATERIAL",
+        .Datum => "datum NAME X Y Z [ANGLE]",
+        .Point => "point X Y",
+        .Circle => "circle X Y RADIUS FACETS [ANGLE]",
+        .Capsule => "capsule X1 Y1 X2 Y2 RADIUS FACETS",
+        .Gear => "gear X Y MODULE TEETH THINNING SEGMENTS [ANGLE]",
+        .Hole => "hole",
+        .Bore => "bore X Y RADIUS FACETS [ANGLE]",
+        .Slot => "slot X1 Y1 X2 Y2 RADIUS FACETS",
+        .Bolts => "bolts X Y PITCH_RADIUS COUNT HOLE_RADIUS FACETS [ANGLE]",
+        .Windows => "windows X Y INNER OUTER COUNT DEGREES SEGMENTS [ANGLE]",
+        .Ticks => "ticks X Y INNER OUTER COUNT RADIUS FACETS [ANGLE]",
+        .Extrude => "extrude HEIGHT",
+        .Place => "place NAME PART X Y Z [ANGLE]",
+        .Mate => "mate NAME PART DATUM TO_INSTANCE TO_DATUM [ANGLE]",
+        .Slider => "slider NAME PART DATUM GUIDE AXIS TARGET PIN REACH forward|backward LOW HIGH",
+        .Span => "span NAME PART FIRST LAST SOURCE ANCHOR TARGET PIN",
+        .Motor => "motor NAME VALUE LOW HIGH [deg|s|min]",
+        .Drive => "drive INSTANCE MOTOR NUMERATOR DENOMINATOR",
+        .Couple => "couple DRIVER FOLLOWER",
+    }
+}
+
+@derive(Copy, Eq, Ord)
+pub enum Stage {
+    Header
+    Parts
+    Assembly
+    Motion
+    Sketch
+}
+
+fn Statement.stage(statement: Statement) -> Stage {
+    match statement {
+        .Design | .Param | .Let | .Require | .Material => .Header,
+        .Part => .Parts,
+        .Place | .Mate | .Slider | .Span => .Assembly,
+        .Motor | .Drive | .Couple => .Motion,
+        _ => .Sketch,
+    }
+}
+
+struct Line {
+    number: u64
+    statement: Statement
+    words: Vec<str>
+    next: u64 = 1
+}
+
+fn Line.read(number: u64, move words: Vec<str>) -> Line fails { Error } {
+    let statement = Statement.from_name(words[0]) ?? fail .UnknownStatement { word: words[0].clone() }
+    let form = statement.form().split_whitespace()
+    let optional = form.find_index({ word => word.starts_with("[") }) ?? form.len()
+    let endless = form[form.len() - 1].ends_with("...]")
+    if words.len() < optional || (words.len() > form.len() && !endless) { fail .Form { statement } }
+    Line { number, statement, words }
+}
+
+fn Line.more(line: Line) -> bool { line.next < line.words.len() }
+
+fn Line.word(mut line: Line) -> str {
+    line.next += 1
+    line.words[line.next - 1].clone()
+}
+
+fn Line.name(mut line: Line) -> str fails { Error } {
+    let word = line.word()
+    if !is_name(word) { fail .BadName { word } }
+    word
+}
+
+fn Line.length(mut line: Line, scope: Scope) -> i64 fails { Error } { scope.measure(line.word())? }
+
+fn Line.angle(mut line: Line, scope: Scope) -> Angle fails { Error } {
+    Angle { millidegrees: if line.more() { line.length(scope)? } else { 0 } }
+}
+
+fn Line.whole(mut line: Line, scope: Scope) -> i64 fails { Error } {
+    let text = line.word()
+    let value = scope.measure(text)?
+    if value % 1_000 != 0 { fail .NotWhole { text } }
+    value / 1_000
+}
+
+fn Line.count(mut line: Line, scope: Scope) -> u64 fails { Error } {
+    let text = line.words[line.next].clone()
+    let value = line.whole(scope)?
+    if value < 0 { fail .NotWhole { text } }
+    value.to_u64()
+}
+
+fn Line.point(mut line: Line, scope: Scope) -> Point fails { Error } {
+    let x = line.length(scope)?
+    xy(x, line.length(scope)?)
+}
+
+fn Line.pose(mut line: Line, scope: Scope) -> Pose fails { Error } {
+    let base = line.point(scope)?
+    let origin = Point { z: line.length(scope)?, ..base }
+    Pose { origin, angle: line.angle(scope)? }
+}

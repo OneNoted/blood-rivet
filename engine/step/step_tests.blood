@@ -1,0 +1,47 @@
+namespace rivet.step
+
+test "a pierced diamond has two caps, eight walls and no seams" {
+    let text = part(rivet.built(rivet.DISK, [])?.parts[0])
+    assert text.starts_with("ISO-10303-21;\nHEADER;") && text.ends_with("END-ISO-10303-21;\n")
+    let counts: [(str, u64); 7] = [("=ADVANCED_FACE(", 10), ("=FACE_OUTER_BOUND(", 10), ("=FACE_BOUND(", 2), ("=VERTEX_POINT(", 16), ("=EDGE_CURVE(", 24), ("=ORIENTED_EDGE(", 48), ("MANIFOLD_SOLID_BREP('disk'", 1)]
+    for (entity, count) in counts { assert text.count(entity) == count }
+    assert text.contains("SI_UNIT(.MILLI.,.METRE.)") && text.contains("(-4.000,3.000,1.000)")
+    assert !text.contains("COLOUR_RGB(") && !text.contains("'material property'")
+}
+
+test "every reference points at an earlier record" {
+    let text = part(rivet.built(rivet.DISK, [])?.parts[0]).replace(",\n", ",").replace(")\n", ")")
+    let known: u64 = 0
+    for line in text.lines() {
+        if !line.starts_with("#") { continue }
+        let words = line.split("#")
+        known += 1
+        assert words[1].starts_with("$known=")
+        for word in words[2..] { assert std.num.parse_u64(word[..word.skip_bytes(0, { c => std.text.is_ascii_digit(c) })].clone())? < known }
+    }
+    assert known > 100
+}
+
+test "an assembly defines a part once and places it twice" {
+    let model = rivet.built("design Locator\n${rivet.PEG}part unused\ncircle 0 0 3 8\nextrude 2\nplace pinA peg 10 5 0 30\nplace pinB peg -5 0 8 -90", [])?
+    let text = assembly(model, model.instance_ids())
+    assert text.contains("PRODUCT('Locator'") && !text.contains("unused")
+    assert text.count("=MANIFOLD_SOLID_BREP(") == 1 && text.count("=NEXT_ASSEMBLY_USAGE_OCCURRENCE(") == 2
+    assert text.contains("(0.866025403784,0.500000000000,0.)") && text.contains("(-5.000,0.000,8.000)")
+    let single = assembly(model, [model.find_instance("pinB")?])
+    assert single.contains("'pinB'") && !single.contains("'pinA'") && single.contains("(-5.000,0.000,8.000)")
+}
+
+test "color and density go along once for each part" {
+    let model = rivet.built("material stock 2.71 00ff80\npart pad\nuse stock\ncircle 0 0 4 8\nextrude 1\nplace left pad -5 0 0\nplace right pad 5 0 0", [])?
+    let text = assembly(model, model.instance_ids())
+    assert text.count("=STYLED_ITEM(") == 1 && text.contains("COLOUR_RGB('',0.000000000,1.000000000,0.501960784)")
+    assert text.contains("DESCRIPTIVE_REPRESENTATION_ITEM('stock','')") && text.contains("POSITIVE_RATIO_MEASURE(2.710)")
+}
+
+test "the validation properties count inner walls" {
+    let peg = part(rivet.built(rivet.PEG, [])?.parts[0])
+    assert peg.contains("AREA_MEASURE(36.000000)") && peg.contains("VOLUME_MEASURE(12.0000000000)") && peg.contains("'centre point',(1.000000,1.333333,1.000000)")
+    let frame = part(rivet.built("part frame\npoint 0 0\npoint 10 0\npoint 10 10\npoint 0 10\nhole\npoint 1 1\npoint 1 3\npoint 3 3\npoint 3 1\nextrude 2", [])?.parts[0])
+    assert frame.contains("AREA_MEASURE(288.000000)") && frame.contains("VOLUME_MEASURE(192.0000000000)") && frame.contains("(5.125000,5.125000,1.000000)")
+}

@@ -1,13 +1,17 @@
+import {bounds, minus} from "./assembly.js";
+import {activeTrail, drawBackground, drawOverlay, drawTrail, trailBounds} from "./overlay.js";
+import {drawGauge} from "./gauge.js";
+
 const finishes = [
     "#52b7b2", "#e7ae56", "#ee8164", "#86aed4", "#bfb2e4", "#c5cf77",
     "#de97b7", "#77bea1", "#d0ae86", "#8cabc0", "#cbcdde", "#ffd9a3"
 ];
 
-const turnAngle = Math.PI / 180;
+export const turnAngle = Math.PI / 180;
 const product = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
 
-function finishColor(part, index) {
-    return part.color ?? finishes[index % finishes.length];
+export function finishColor(part, index) {
+    return part.material?.color ?? finishes[index % finishes.length];
 }
 
 function rgb(body) {
@@ -15,7 +19,7 @@ function rgb(body) {
     return [color >> 16, (color >> 8) & 255, color & 255];
 }
 
-class Camera {
+export class Camera {
     constructor() {
         this.orient(-22, 54);
         this.center = [0, 0, 0];
@@ -57,7 +61,7 @@ class Camera {
     }
 }
 
-class Raster {
+export class Raster {
     constructor(w, h) {
         this.width = w;
         this.height = h;
@@ -143,7 +147,7 @@ class Raster {
     }
 }
 
-function clippedBodies(assembly, hidden, explode, cut) {
+export function clippedBodies(assembly, hidden, explode, cut) {
     const full = assembly.box;
     const plane = full.low[2] + full.size[2] * cut / 100;
     const rank = assembly.bodies.map(b => b.index).sort((a, b) =>
@@ -157,7 +161,7 @@ function clippedBodies(assembly, hidden, explode, cut) {
     });
 }
 
-class Viewport {
+export class Viewport {
     constructor(canvas) {
         this.canvas = canvas;
         this.context = canvas.getContext("2d");
@@ -169,6 +173,7 @@ class Viewport {
         this.grid = true;
         this.trails = true;
         this.samples = [];
+        this.alerts = new Set();
         this.markers = false;
     }
     visible(assembly) {
@@ -211,8 +216,8 @@ class Viewport {
                 return [x * r + width / 2, y * r + height / 2, z * r];
             });
             const mid = screen.length / 2;
-            const color = body.error ? [250, 76, 80] : rgb(body);
-            for (const [a, b, c] of body.part.faces) {
+            const color = body.item.name === assembly.refused?.instance ? [250, 76, 80] : rgb(body);
+            for (const [a, b, c] of body.part.triangles) {
                 image.triangle(screen[a], screen[b], screen[c], body.index, color,
                     body.index === this.selected, clipped && a >= mid && b >= mid && c >= mid);
             }

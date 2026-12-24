@@ -1,0 +1,75 @@
+namespace rivet.sheet
+
+priv fn trouble(result: Result<str, rivet.Error>) -> str { if result is .Err(error) { error.message() } else { "drawn" } }
+
+priv fn plane(axis: rivet.Axis, at: i64) -> rivet.Plane { rivet.Plane { axis, at } }
+
+test "one scale fits plan, section and all three sizes" {
+    let part = rivet.built(rivet.DISK, [])?.parts[0].clone()
+    let view = View.centered(rivet.Bounds.of(part.profile.corners), part.height, 81_000)
+    assert view.scale.drawn == 5 && view.scale.real == 1 && view.right - view.left == 60_000 && view.bottom - view.top == 60_000
+    assert view.lower - view.upper == 5_000 && view.paper(rivet.xy(-10_000, 3_000)) == rivet.xy(108_000, 75_000)
+    let wide = rivet.Bounds { low: rivet.ORIGIN, high: rivet.xy(60_000, 30_000) }
+    assert View.centered(wide, 1_000_000, 81_000).scale.real == 50
+}
+
+test "a component sheet shows section, scale and dimensions" {
+    let part = rivet.built(rivet.DISK, [])?.parts[0].clone()
+    let sheet = component(part, [])?
+    assert sheet.contains("width=\"297mm\" height=\"210mm\"") && sheet.contains(">5:1</text>") && sheet.contains(">12.000</text>")
+    assert sheet.contains("x=\"78.000\" y=\"162.500\" width=\"20.000\" height=\"5.000\"") && sheet.contains("x=\"118.000\" y=\"162.500\"")
+    let foil = rivet.built("part foil\ncircle 0 0 50 8\nextrude 0.001", [])?.parts[0].clone()
+    assert trouble(try component(foil, [])).contains("thinner than the lines")
+}
+
+test "a plate draws from the lowest top upwards and counts contacts" {
+    let model = rivet.built("${rivet.LEVER}place top lever 0 0 2\nplace base lever 0 0 0", [])?
+    let sheet = plate(model, plane(.Y, 0))?
+    let order = sheet.split("data-body=\"")
+    assert order[1].starts_with("base\"") && order[2].starts_with("top\"")
+    assert sheet.contains(">1 contact</text>") && sheet.contains(">0 overlaps</text>")
+}
+
+test "a plate cuts one slab for each span of material" {
+    let sheet = plate(rivet.built(rivet.PADS, [])?, plane(.X, 10_000))?
+    assert sheet.count("data-slab=\"") == 4 && sheet.contains(">4:1</text>") && sheet.contains(">X = 10.000</text>")
+    assert sheet.contains("x=\"92.000\" y=\"165.000\" width=\"12.000\" height=\"12.000\"")
+}
+
+test "a plate shows interference and refuses empty views" {
+    let sheet = plate(rivet.built(rivet.SWINGING_BAR, ["alpha=90"])?, plane(.X, 0))?
+    assert sheet.contains(">1 overlap</text>") && sheet.contains("class=\"alarm\"")
+    assert trouble(try plate(rivet.built(rivet.PADS, [])?, plane(.Y, 2_000))).contains("misses")
+    assert trouble(try plate(rivet.built(rivet.PAIR, [])?, plane(.Y, 2_000))).contains("no instance")
+}
+
+test "a stroke diagram marks its stops and extremes" {
+    let model = rivet.built(rivet.LINKAGE, [])?
+    let shoe = model.find_instance("shoe")?
+    let sheet = stroke(model, rivet.motion.Travel.new(model, "swing", 4)?, shoe)?
+    assert sheet.contains("M34.000 42.000L74.000 78.000L114.000 96.000") && sheet.contains(">6.000 mm<") && sheet.contains(">36.870°<")
+    assert sheet.contains(">5 samples<") && sheet.contains(">180.000 deg<")
+    assert trouble(try stroke(model, rivet.motion.Travel.new(model, "swing", 4)?, model.find_instance("rod")?)) == "rod is not a slider"
+    let late = rivet.built(rivet.LINKAGE, ["stop=6"])?
+    assert trouble(try stroke(late, rivet.motion.Travel.new(late, "swing", 4)?, shoe)).starts_with("frame 0")
+}
+
+test "a guide that cannot move is still drawn" {
+    let model = rivet.built("${rivet.CRANK}slider shoe pin origin frame axis crank origin 5 forward 5 5\nmotor t 0 0 0.001 s\ndrive crank t 1 1", [])?
+    let sheet = stroke(model, rivet.motion.Travel.new(model, "t", 1)?, model.find_instance("shoe")?)?
+    assert sheet.contains("0.001 s") && sheet.contains(">0.000 mm<")
+}
+
+test "a picking map lists pieces page by page with constant totals" {
+    let model = rivet.built(rivet.PEG, [])?
+    let small = rivet.nest.Board { width: 5_000, height: 4_000, margin: 500 }
+    let single = picking(model, Picking { board: small, sheets: rivet.nest.plan(model, small, 1)?, number: 1, page: 1 })?
+    for text in ["12.000 mm", "6.000 mm²", "30.00%", "90°"] { assert single.contains(text) }
+    let board = rivet.nest.Board { width: 40_000, height: 40_000, gap: 1_000, margin: 2_000 }
+    let sheets = rivet.nest.plan(model, board, 17)?
+    let first = picking(model, Picking { board, sheets: sheets.clone(), number: 1, page: 1 })?
+    let second = picking(model, Picking { board, sheets: sheets.clone(), number: 1, page: 2 })?
+    assert first.contains("peg #1<") && !first.contains("peg #17<") && !second.contains("peg #1<") && second.contains("peg #17<")
+    assert first.contains("204.000 mm") && second.contains("204.000 mm") && second.contains("2 / 2")
+    assert trouble(try picking(model, Picking { board, sheets: sheets.clone(), number: 1, page: 3 })).contains("2 pages")
+}

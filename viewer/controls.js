@@ -1,4 +1,7 @@
-function setupCamera() {
+import {el} from "./page.js";
+import {seekSample} from "./overlay.js";
+
+export function setupCamera({view, doc, paint, jump, choose, showPanel, endGesture, travelBack}) {
     const canvas = view.canvas;
     const camera = view.camera;
     const orientations = {iso: [-22, 54], top: [0, 90], front: [0, 0], right: [90, 0]};
@@ -25,7 +28,7 @@ function setupCamera() {
         };
     }
     el("fit").onclick = fit;
-    el("trail").hidden = !scene.trail;
+    el("trail").hidden = !doc.scene.trail;
     el("trail").onclick = () => {
         view.trails = !view.trails;
         el("trail").setAttribute("aria-pressed", String(view.trails));
@@ -90,8 +93,8 @@ function setupCamera() {
                 jump(value);
             } else {
                 const id = view.pick(x, y);
-                chooseBody(id);
-                if (id < 0) switchPanel("");
+                choose(id);
+                if (id < 0) showPanel("");
             }
         }
         pointers.delete(e.pointerId);
@@ -113,15 +116,14 @@ function setupCamera() {
         const key = e.key.toLowerCase();
         if ((e.ctrlKey || e.metaKey) && key === "z") {
             e.preventDefault();
-            historyStep(e.shiftKey);
+            travelBack(e.shiftKey);
         } else if (e.ctrlKey || e.metaKey || e.altKey) return;
         else if (key === "f") fit();
         else if (key === "escape") {
             endGesture();
-            chooseBody(-1);
-            switchPanel("");
+            choose(-1);
+            showPanel("");
         }
     });
     new ResizeObserver(fit).observe(canvas);
 }
-initialize();

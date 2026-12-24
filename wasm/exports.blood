@@ -1,0 +1,24 @@
+namespace rivet.wasm
+
+@export("rivet_open")
+pub fn open() -> u64 { std.hot.box_new(Session {}) }
+
+@export("rivet_ask")
+pub fn ask(handle: u64, request: [u8]) -> u32 {
+    let session = std.hot.try_box_take<Session>(handle) ?? return 0
+    session.ask(request)
+    let size = session.reply.len().to_u32()
+    std.hot.box_put(handle, session)
+    size
+}
+
+@export("rivet_reply")
+pub fn reply(handle: u64, mut out: [u8]) -> u32 {
+    let session = std.hot.try_box_take<Session>(handle) ?? return 0
+    let size = out.copy_bytes(session.reply).to_u32()
+    std.hot.box_put(handle, session)
+    size
+}
+
+@export("rivet_close")
+pub fn close(handle: u64) -> u32 { if std.hot.try_box_drop<Session>(handle) { 1 } else { 0 } }

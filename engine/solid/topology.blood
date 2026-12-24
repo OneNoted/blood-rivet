@@ -1,0 +1,78 @@
+namespace rivet
+
+pub struct Topology {
+    pub shell_of: Vec<u64>
+    pub shells: u64
+    pub edges: u64
+    pub handles: u64
+}
+
+@derive(Copy)
+priv struct Star {
+    neighbour: u64 = 0
+    degree: u64 = 0
+    shell: Option<u64> = .None
+}
+
+priv struct Fans {
+    stars: Vec<Star>
+    links: Map<u64, u64> = Map.new()
+}
+
+pub fn Mesh.topology(mesh: Mesh) -> Topology fails { Error } {
+    if mesh.triangles.is_empty() { fail .EmptyMesh }
+    let count = mesh.vertices.len()
+    let fans = Fans { stars: Vec.filled(count, Star {}) }
+    for t in mesh.triangles {
+        if t.a >= count || t.b >= count || t.c >= count { fail .MissingVertex }
+        if mesh.normal(t) == ORIGIN { fail .FlatTriangle }
+        fans.link(t.a, t.b, t.c)?
+        fans.link(t.b, t.c, t.a)?
+        fans.link(t.c, t.a, t.b)?
+    }
+    let shells: u64 = 0
+    for i in 0..count {
+        if fans.stars[i].shell.is_some() { continue }
+        fans.walk(i, shells)?
+        shells += 1
+    }
+    let triangles = mesh.triangles.len()
+    let edges = 3 * triangles / 2
+    Topology {
+        shell_of: [star.shell ?? 0 for star in fans.stars]
+        shells
+        edges
+        handles: (2 * shells + edges - count - triangles) / 2
+    }
+}
+
+priv fn Fans.link(mut fans: Fans, a: u64, b: u64, c: u64) fails { Error } {
+    let edge = fans.stars.len() * a + b
+    if fans.links.contains(edge) { fail .RepeatedEdge { vertex: a + 1 } }
+    fans.links.insert(edge, c)
+    fans.stars[a].neighbour = b
+    fans.stars[a].degree += 1
+}
+
+priv fn Fans.walk(mut fans: Fans, root: u64, shell: u64) fails { Error } {
+    let count = fans.stars.len()
+    let reached: Vec<u64> = [root]
+    fans.stars[root].shell = .Some(shell)
+    let at: u64 = 0
+    while at < reached.len() {
+        let vertex = reached[at]
+        let star = fans.stars[vertex]
+        if star.degree == 0 { fail .UnusedVertex { vertex: vertex + 1 } }
+        let around = star.neighbour
+        for step in 1..=star.degree {
+            if fans.stars[around].shell.is_none() {
+                fans.stars[around].shell = .Some(shell)
+                reached.push(around)
+            }
+            around = fans.links.lookup(count * vertex + around) ?? fail .OpenEdge { vertex: vertex + 1 }
+            if around == star.neighbour && step < star.degree { fail .SplitVertex { vertex: vertex + 1 } }
+        }
+        if around != star.neighbour { fail .OpenEdge { vertex: vertex + 1 } }
+        at += 1
+    }
+}

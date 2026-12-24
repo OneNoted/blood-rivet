@@ -1,0 +1,76 @@
+namespace rivet.step
+
+@derive(Copy)
+priv struct Product {
+    definition: Ref
+    shape: Ref
+    representation: Ref
+}
+
+pub fn part(part: rivet.Part) -> str {
+    let file = File.new(part.name)
+    let _ = file.define(part)
+    file.finish()
+}
+
+pub fn assembly(model: rivet.Model, chosen: [rivet.InstanceId]) -> str {
+    let name = model.design ?? "Assembly"
+    let file = File.new(name)
+    let frames = [file.occurrence_frame(model.instance(id).pose) for id in chosen]
+    let axes = [file.origin]
+    let all = std.slice.to_vec(axes)
+    all.append_copy(frames)
+    let units = file.units
+    let representation = file.add("SHAPE_REPRESENTATION('',${listed(all)},$units)")
+    let root = file.product(name, representation)
+    let products: Vec<Option<Product>> = Vec.filled(model.parts.len(), .None)
+    for i in 0..chosen.len() {
+        let item = model.instance(chosen[i])
+        let product = products[item.part.index] ?? file.define(model.part(item.part))
+        products[item.part.index] = .Some(product)
+        file.occurrence(root, product, item.name, frames[i])
+    }
+    file.finish()
+}
+
+priv fn File.define(mut file: File, part: rivet.Part) -> Product {
+    let body = file.solid(part)
+    let origin = file.origin
+    let units = file.units
+    let representation = file.add("ADVANCED_BREP_SHAPE_REPRESENTATION('',($origin,$body),$units)")
+    let product = file.product(part.name, representation)
+    if part.material is .Some(material) { file.material(product.definition, body, material) }
+    file.measures(product.shape, body, part)
+    product
+}
+
+priv fn File.product(mut file: File, name: str, representation: Ref) -> Product {
+    let product_context = file.product_context
+    let part_context = file.part_context
+    let product = file.add("PRODUCT('$name','$name','',($product_context))")
+    let _ = file.add("PRODUCT_RELATED_PRODUCT_CATEGORY('part',$$,($product))")
+    let version = file.add("PRODUCT_DEFINITION_FORMATION('','',$product)")
+    let definition = file.add("PRODUCT_DEFINITION('design','',$version,$part_context)")
+    let shape = file.add("PRODUCT_DEFINITION_SHAPE('','',$definition)")
+    let _ = file.add("SHAPE_DEFINITION_REPRESENTATION($shape,$representation)")
+    Product { definition, shape, representation }
+}
+
+priv fn File.occurrence_frame(mut file: File, pose: rivet.Pose) -> Ref {
+    let spin = pose.angle.spin()
+    let origin = file.point(pose.origin)
+    let up = file.direction(UP)
+    let right = file.add("DIRECTION('',(${twelve_places(spin.cosine)},${twelve_places(spin.sine)},0.))")
+    file.add("AXIS2_PLACEMENT_3D('',$origin,$up,$right)")
+}
+
+priv fn twelve_places(value: f64) -> str { rivet.fixed(rivet.rounded(value * 1e12), 12) }
+
+priv fn File.occurrence(mut file: File, parent: Product, child: Product, name: str, frame: Ref) {
+    let origin = file.origin
+    let usage = file.add("NEXT_ASSEMBLY_USAGE_OCCURRENCE('$name','$name','',${parent.definition},${child.definition},'$name')")
+    let shape = file.add("PRODUCT_DEFINITION_SHAPE('Placement','',$usage)")
+    let moved = file.add("ITEM_DEFINED_TRANSFORMATION('','',$origin,$frame)")
+    let relation = file.add("(REPRESENTATION_RELATIONSHIP('','',${child.representation},${parent.representation})\nREPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION($moved) SHAPE_REPRESENTATION_RELATIONSHIP())")
+    let _ = file.add("CONTEXT_DEPENDENT_SHAPE_REPRESENTATION($relation,$shape)")
+}

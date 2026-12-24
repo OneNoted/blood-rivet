@@ -1,0 +1,110 @@
+namespace rivet.wasm
+
+@derive(std.Json)
+@std.Json(tag: "ask", rename_all: "snake_case")
+pub enum Request {
+    Build {
+        source: str
+        changes: Vec<rivet.Change> = []
+        trail: Option<rivet.motion.Watch>
+        gauge: Option<rivet.motion.Guard>
+    }
+    Pose { motors: Vec<i64> }
+    Export { format: Format, instances: Vec<rivet.InstanceId> = [] }
+}
+
+@derive(Copy, Eq, std.Json)
+@std.Json(rename_all: "snake_case")
+pub enum Format {
+    Stl
+    Obj
+    Step
+}
+
+@derive(std.Json)
+pub struct Built {
+    pub source: str
+    pub scene: rivet.scene.Scene
+}
+
+@derive(std.Json)
+pub struct Posed {
+    pub places: Vec<rivet.scene.Place>
+    pub contacts: Vec<rivet.Hit>
+}
+
+@derive(std.Json)
+pub struct Refusal { pub error: Problem }
+
+@derive(std.Json)
+pub struct Problem {
+    pub message: str
+    pub line: Option<u64>
+    pub instance: Option<str>
+}
+
+pub struct Session {
+    priv model: Option<rivet.Model> = .None
+    pub reply: Vec<u8> = []
+}
+
+pub fn Session.ask(mut session: Session, request: [u8]) {
+    session.reply = try { session.answer(std.json.decode_bytes(request)?)? } catch {
+        std.json.Bad { at, expected, .. } => refuse(Problem { message: "the request cannot be read at byte $at, expected $expected", line: .None, instance: .None }),
+        error => refuse(Problem { message: error.message(), line: error.line(), instance: error.instance() }),
+    }
+}
+
+priv fn refuse(move error: Problem) -> Vec<u8> { std.bytes.of_str(std.json.encode(Refusal { error })) }
+
+priv fn Session.answer(mut session: Session, request: Request) -> Vec<u8> fails { rivet.Error } {
+    match request {
+        .Build { source, changes, trail, gauge } => {
+            let text = if changes.is_empty() { source.clone() } else { rivet.Model.parse(source, [])?.edited(source, changes) }
+            let model = rivet.Model.parse(text, [])?
+            let followed: Option<rivet.motion.Trail> = if trail is .Some(watch) { .Some(rivet.motion.follow(model, watch, gauge)?) } else { .None }
+            let scene = rivet.scene.build(model, followed)?
+            session.model = .Some(model)
+            std.bytes.of_str(std.json.encode(Built { source: text, scene }))
+        },
+        .Pose { motors } => {
+            let model = session.model.take() ?? fail .NoParts
+            let reply = try pose(mut model, motors)
+            session.model = .Some(model)
+            match move reply {
+                .Ok(posed) => std.bytes.of_str(std.json.encode(posed)),
+                .Err(error) => fail error,
+            }
+        },
+        .Export { format, instances } => {
+            let .Some(model) = session.model else { fail .NoParts }
+            written(model, format, instances)?
+        },
+    }
+}
+
+priv fn pose(mut model: rivet.Model, motors: Vec<i64>) -> Posed fails { rivet.Error } {
+    if motors.len() != model.motors.len() { fail .Unknown { kind: .Motor, name: "${motors.len()}" } }
+    for i in 0..motors.len() { model.motors[i].value = motors[i] }
+    model.solve()?
+    let places: Vec<rivet.scene.Place> = []
+    for id in model.instance_ids() { places.push(rivet.scene.place(model, id)?) }
+    Posed { places, contacts: model.contacts() }
+}
+
+priv fn written(model: rivet.Model, format: Format, chosen: Vec<rivet.InstanceId>) -> Vec<u8> fails { rivet.Error } {
+    if model.instances.is_empty() {
+        let part = model.parts[0]
+        return match format {
+            .Stl => rivet.stl.binary(part.mesh)?,
+            .Obj => std.bytes.of_str(rivet.obj.part(part)),
+            .Step => std.bytes.of_str(rivet.step.part(part)),
+        }
+    }
+    if chosen.is_empty() || chosen.any({ id => id.index >= model.instances.len() }) { fail .NothingPlaced }
+    match format {
+        .Stl => rivet.stl.binary(model.mesh(chosen))?,
+        .Obj => std.bytes.of_str(rivet.obj.assembly(model, chosen)),
+        .Step => std.bytes.of_str(rivet.step.assembly(model, chosen)),
+    }
+}

@@ -1,0 +1,148 @@
+namespace rivet
+
+pub const MAX_CORNERS: u64 = 2_048
+
+@derive(Copy, Eq, std.Json)
+pub struct Triangle {
+    pub a: u64
+    pub b: u64
+    pub c: u64
+}
+
+fn Triangle.rotated(t: Triangle) -> Triangle { Triangle { a: t.b, b: t.c, c: t.a } }
+
+fn Triangle.reversed(t: Triangle) -> Triangle { Triangle { a: t.a, b: t.c, c: t.b } }
+
+pub struct Profile {
+    pub corners: Vec<Point>
+    pub starts: Vec<u64>
+    pub cap: Vec<Triangle>
+    pub twice_area: i64
+}
+
+pub fn Profile.rings(p: Profile) -> u64 { p.starts.len() - 1 }
+
+pub fn Profile.holes(p: Profile) -> u64 { p.starts.len() - 2 }
+
+pub fn Profile.ring(p: Profile, index: u64) -> [Point] from { p } {
+    p.corners.view_of()[p.starts[index]..p.starts[index + 1]]
+}
+
+pub fn Profile.new(outline: Vec<Point>, holes: Vec<Vec<Point>>) -> Profile fails { Error } {
+    check_ring(outline)?
+    let shape = Profile { corners: [], starts: [0], cap: [], twice_area: 0 }
+    shape.add_ring(outline, 1)
+    for i in 0..holes.len() {
+        let hole = holes[i]
+        if shape.corners.len() + hole.len() > MAX_CORNERS { fail .TooManyCorners }
+        try { check_ring(hole)? } catch { error => fail .InHole { hole: i + 1, error } }
+        if !encloses(outline, hole[0]) || rings_meet(outline, hole) { fail .HoleOutside { hole: i + 1 } }
+        for j in 0..i {
+            let other = holes[j]
+            if encloses(other, hole[0]) || encloses(hole, other[0]) || rings_meet(other, hole) {
+                fail .HolesTouch { first: j + 1, second: i + 1 }
+            }
+        }
+        shape.add_ring(hole, -1)
+    }
+    if shape.twice_area <= 0 { fail .NoArea }
+    let path = bridged(shape)?
+    shape.cap = clip_ears(shape.corners, path)?
+    refine(mut shape.cap, shape.corners)
+    shape.check_cap()?
+    shape
+}
+
+priv fn Profile.add_ring(mut p: Profile, ring: Vec<Point>, sign: i64) {
+    let area = ring_area(ring) * sign
+    let count = ring.len()
+    for i in 0..count { p.corners.push(ring[if area > 0 { i } else { count - 1 - i }]) }
+    p.twice_area += area.abs() * sign
+    p.starts.push(p.corners.len())
+}
+
+priv fn Profile.check_cap(p: Profile) fails { Error } {
+    let sum: i64 = 0
+    for t in p.cap {
+        let area = turn(p.corners[t.a], p.corners[t.b], p.corners[t.c])
+        if area <= 0 { fail .CannotTriangulate }
+        sum += area
+    }
+    if sum != p.twice_area { fail .CannotTriangulate }
+}
+
+pub fn Profile.perimeter(p: Profile) -> f64 {
+    let length = 0.0
+    for index in 0..p.rings() {
+        let ring = p.ring(index)
+        let last = ring[ring.len() - 1]
+        for corner in ring {
+            length += corner.minus(last).length()
+            last = corner
+        }
+    }
+    length
+}
+
+pub fn ring_area(ring: [Point]) -> i64 {
+    let area: i64 = 0
+    let last = ring[ring.len() - 1]
+    for p in ring {
+        area += last.x * p.y - p.x * last.y
+        last = p
+    }
+    area
+}
+
+fn encloses(ring: [Point], p: Point) -> bool {
+    let inside = false
+    let a = ring[ring.len() - 1]
+    for b in ring {
+        if (a.y > p.y) != (b.y > p.y) && (turn(a, b, p) > 0) == (b.y > a.y) { inside = !inside }
+        a = b
+    }
+    inside
+}
+
+fn rings_meet(first: [Point], second: [Point]) -> bool {
+    let a = first[first.len() - 1]
+    for b in first {
+        let c = second[second.len() - 1]
+        for d in second {
+            if edges_meet(a, b, c, d) { return true }
+            c = d
+        }
+        a = b
+    }
+    false
+}
+
+fn check_ring(ring: [Point]) fails { Error } {
+    let count = ring.len()
+    if count < 3 || count > MAX_CORNERS { fail .CornerCount }
+    if !ring.all({ p => p.in_work_area() }) { fail .OutsideWorkArea }
+    for i in 0..count {
+        if ring[i] == ring[(i + 1) % count] { fail .RepeatedCorner { corner: i + 1 } }
+    }
+    for i in 0..count {
+        if turn(ring[(i + count - 1) % count], ring[i], ring[(i + 1) % count]) == 0 { fail .FlatCorner { corner: i + 1 } }
+    }
+    check_crossings(ring)?
+}
+
+priv fn check_crossings(ring: [Point]) fails { Error } {
+    let count = ring.len()
+    let lefts = [std.num.min(ring[i].x, ring[(i + 1) % count].x) for i in 0..count]
+    let lineup = Lineup.new(lefts)
+    for rank in 0..count {
+        let i = lineup.places[rank].index
+        let a = ring[i]
+        let b = ring[(i + 1) % count]
+        for place in lineup.places.view_of()[rank + 1..] {
+            let j = place.index
+            if place.at > std.num.max(a.x, b.x) { break }
+            if (i + 1) % count == j || (j + 1) % count == i { continue }
+            if edges_meet(a, b, ring[j], ring[(j + 1) % count]) { fail .EdgesMeet { first: i + 1, second: j + 1 } }
+        }
+    }
+}

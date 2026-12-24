@@ -1,0 +1,41 @@
+namespace rivet.stl
+
+const HEADER_BYTES: u64 = 80
+const FACET_BYTES: u64 = 50
+
+pub fn text(mesh: rivet.Mesh) -> str fails { rivet.Error } {
+    let _ = mesh.topology()?
+    let corners = [p.show() for p in mesh.vertices]
+    let out = "solid rivet\n"
+    for t in mesh.triangles {
+        out.push("  facet normal ${direction(mesh.normal(t))}\n    outer loop\n")
+        for corner in [t.a, t.b, t.c] { out.push("      vertex ${corners[corner]}\n") }
+        out.push("    endloop\n  endfacet\n")
+    }
+    out.push("endsolid rivet\n")
+    out
+}
+
+fn direction(normal: rivet.Point) -> str {
+    let scale = 1e9 / normal.length()
+    let x = rivet.fixed(rivet.rounded(normal.x.to_f64() * scale), 9)
+    let y = rivet.fixed(rivet.rounded(normal.y.to_f64() * scale), 9)
+    "$x $y ${rivet.fixed(rivet.rounded(normal.z.to_f64() * scale), 9)}"
+}
+
+pub fn binary(mesh: rivet.Mesh) -> Vec<u8> fails { rivet.Error } {
+    let _ = mesh.topology()?
+    let bytes = Vec.zeroed_u8(HEADER_BYTES)
+    bytes.push_u32_le(mesh.triangles.len().to_u32())
+    for t in mesh.triangles {
+        let normal = mesh.normal(t)
+        push_vector(mut bytes, normal, normal.length())
+        for corner in [t.a, t.b, t.c] { push_vector(mut bytes, mesh.vertices[corner], 1_000.0) }
+        bytes.push_u16_le(0)
+    }
+    bytes
+}
+
+priv fn push_vector(mut bytes: Vec<u8>, p: rivet.Point, divisor: f64) {
+    for value in [p.x, p.y, p.z] { bytes.push_u32_le((value.to_f64() / divisor).to_f32().to_bits()) }
+}

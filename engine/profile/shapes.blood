@@ -1,0 +1,70 @@
+namespace rivet
+
+pub fn polar(center: Point, radius: f64, angle: f64) -> Point {
+    center.plus(xy(rounded(radius * angle.cos()), rounded(radius * angle.sin())))
+}
+
+pub fn circle(center: Point, radius: i64, facets: u64, phase: Angle) -> Vec<Point> fails { Error } {
+    if radius <= 0 || radius > LIMIT { fail .BadRadius }
+    if facets < 3 || facets > 256 { fail .FacetCount }
+    let ring: Vec<Point> = []
+    let opposite = facets / 2
+    for i in 0..facets {
+        if facets % 2 == 0 && i >= opposite {
+            ring.push(center.plus(center).minus(ring[i - opposite]))
+        } else {
+            ring.push(polar(center, radius.to_f64(), phase.radians() + std.f64.TAU * i.to_f64() / facets.to_f64()))
+        }
+    }
+    ring
+}
+
+pub fn capsule(a: Point, b: Point, radius: i64, facets: u64) -> Vec<Point> fails { Error } {
+    if radius <= 0 || radius > LIMIT { fail .BadRadius }
+    if facets < 4 || facets > 254 || facets % 2 != 0 { fail .ArcFacets }
+    let axis = b.minus(a)
+    if axis == ORIGIN { fail .SlotWithoutLength }
+    let ux = axis.x.to_f64() / axis.length()
+    let uy = axis.y.to_f64() / axis.length()
+    let half = facets / 2
+    let ring: Vec<Point> = []
+    for i in 0..half + 1 {
+        let angle = std.f64.PI * i.to_f64() / half.to_f64()
+        let along = angle.sin() * radius.to_f64()
+        let across = angle.cos() * radius.to_f64()
+        ring.push(b.plus(xy(rounded(ux * along + uy * across), rounded(uy * along - ux * across))))
+    }
+    for i in 0..half + 1 { ring.push(a.plus(b).minus(ring[i])) }
+    ring
+}
+
+@derive(Copy)
+pub struct Band {
+    pub center: Point
+    pub inner: i64
+    pub outer: i64
+    pub count: u64
+}
+
+fn Band.check(band: Band) fails { Error } {
+    if band.inner < 1 || band.outer <= band.inner { fail .BandRadii }
+    if band.count < 2 { fail .PatternCount }
+}
+
+fn Band.window(band: Band, middle: f64, width: Angle, segments: u64) -> Vec<Point> {
+    let start = middle - width.radians() / 2.0
+    let angles = [start + width.radians() * i.to_f64() / segments.to_f64() for i in 0..segments + 1]
+    let ring = [polar(band.center, band.outer.to_f64(), angle) for angle in angles]
+    for i in 0..angles.len() {
+        ring.push(polar(band.center, band.inner.to_f64(), angles[segments - i]))
+    }
+    ring
+}
+
+fn Band.tick(band: Band, angle: f64, radius: i64, facets: u64) -> Vec<Point> fails { Error } {
+    capsule(polar(band.center, band.inner.to_f64(), angle), polar(band.center, band.outer.to_f64(), angle), radius, facets)?
+}
+
+fn around(count: u64, phase: Angle) -> Vec<f64> {
+    [phase.radians() + std.f64.TAU * i.to_f64() / count.to_f64() for i in 0..count]
+}

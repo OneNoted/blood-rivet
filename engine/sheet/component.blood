@@ -1,0 +1,94 @@
+namespace rivet.sheet
+
+const LONGEST_TITLE: u64 = 42
+const LONGEST_KEY: u64 = 26
+const LISTED_HOLES: u64 = 7
+
+pub fn component(part: rivet.Part, inputs: Vec<rivet.Input>) -> str fails { rivet.Error } {
+    let view = View.centered(rivet.Bounds.of(part.profile.corners), part.height, 81_000)
+    if view.too_thin() || view.lower - view.upper < LINE_WEIGHT { fail .ViewTooThin }
+    if part.name.len() > LONGEST_TITLE { fail .NameTooLong { name: part.name.clone(), limit: LONGEST_TITLE } }
+    let canvas = Canvas.drawing(part.name, .Component)
+    let plane = view.bounds.low.y + view.bounds.size().y / 2
+    canvas.plan(part.profile, view, plane)
+    canvas.section(part, view, plane)
+    canvas.schedule(part, inputs, view)
+    canvas.finish()
+}
+
+priv fn Canvas.plan(mut canvas: Canvas, shape: rivet.Profile, view: View, plane: i64) {
+    canvas.raw("<g id=\"plan\"><path class=\"edge\" fill=\"#e6f0f1\" fill-rule=\"evenodd\" d=\"")
+    let corners = [view.paper(p) for p in shape.corners]
+    canvas.rings(shape, corners)
+    canvas.raw("\"/>\n")
+    for hole in 1..shape.rings() {
+        let center = view.paper(rivet.Bounds.of(shape.ring(hole)).middle())
+        canvas.line(center.x - 1_900, center.y, 3_800, 0, "cross")
+        canvas.line(center.x, center.y - 1_900, 0, 3_800, "cross")
+    }
+    let y = view.paper(rivet.xy(0, plane)).y
+    canvas.cutting_plane(view, y, y - 1_300)
+    canvas.width_dimension(view, shape.corners)
+    canvas.depth_dimension(view, shape.corners)
+    canvas.raw("</g>\n")
+}
+
+priv fn Canvas.section(mut canvas: Canvas, part: rivet.Part, view: View, plane: i64) {
+    canvas.raw("<g id=\"section\">\n")
+    canvas.text(198_000, 144_000, .End, "mono", "Y = ${rivet.mm(plane)}")
+    let spans = part.profile.section(rivet.Plane { axis: .Y, at: plane })
+    let height = view.lower - view.upper
+    for span in spans {
+        let left = view.crossing(span.start)
+        canvas.raw("<rect class=\"edge\" fill=\"url(#hatch)\" x=\"${rivet.mm(left)}\" y=\"${rivet.mm(view.upper)}\" width=\"${rivet.mm(view.crossing(span.end) - left)}\" height=\"${rivet.mm(height)}\"/>\n")
+    }
+    if !spans.is_empty() {
+        let start = view.crossing(spans[0].start)
+        canvas.height_dimension("thickness", view.left, view.upper, view.lower, part.height, start, start)
+    }
+    canvas.raw("</g>\n")
+}
+
+priv fn Canvas.schedule(mut canvas: Canvas, part: rivet.Part, inputs: Vec<rivet.Input>, view: View) {
+    canvas.raw("<g id=\"schedule\">\n")
+    canvas.text(208_000, 30_900, .Start, "label", "PARAMETERS")
+    let y: i64 = 39_500
+    let skipped: u64 = 0
+    for input in inputs {
+        if y > 96_000 || input.name.len() > LONGEST_KEY {
+            skipped += 1
+            continue
+        }
+        canvas.row(y, input.name, rivet.mm(input.value))
+        y += 7_000
+    }
+    if inputs.is_empty() { canvas.text(208_000, y, .Start, "small", "Fixed profile") }
+    if skipped > 0 { canvas.text(208_000, y, .Start, "small", "+ $skipped more in source") }
+    canvas.holes(part.profile)
+    canvas.footer([
+        (13_000, "PROFILE AREA", "${part.area()} mm²")
+        (74_000, "NET VOLUME", "${part.volume()} mm³")
+        (147_000, "THROUGH CUTS", "${part.profile.holes()}")
+    ], view)
+    canvas.raw("</g>\n")
+}
+
+priv fn Canvas.holes(mut canvas: Canvas, shape: rivet.Profile) {
+    canvas.line(203_000, 107_000, 86_000, 0, "fine")
+    canvas.text(208_000, 115_000, .Start, "label", "CUT CENTERS")
+    canvas.text(284_000, 115_000, .End, "small", "BOUNDING BOX")
+    canvas.text(208_000, 123_000, .Start, "small", "ID")
+    canvas.text(249_000, 123_000, .End, "small", "X")
+    canvas.text(284_000, 123_000, .End, "small", "Y")
+    let y: i64 = 130_000
+    let count = shape.holes()
+    for hole in 1..=std.num.min(count, LISTED_HOLES) {
+        let center = rivet.Bounds.of(shape.ring(hole)).middle()
+        canvas.text(208_000, y, .Start, "mono", "$hole")
+        canvas.text(249_000, y, .End, "mono", rivet.mm(center.x))
+        canvas.text(284_000, y, .End, "mono", rivet.mm(center.y))
+        y += 7_000
+    }
+    if count > LISTED_HOLES { canvas.text(208_000, y, .Start, "small", "+ ${count - LISTED_HOLES} more in source") }
+    if count == 0 { canvas.text(208_000, y, .Start, "small", "No internal cuts") }
+}

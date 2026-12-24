@@ -1,0 +1,22 @@
+namespace rivet
+
+@derive(Copy, Eq, Ord)
+struct Place {
+    at: i64
+    index: u64
+}
+
+struct Lineup { places: Vec<Place> }
+
+fn Lineup.new(coordinates: [i64]) -> Lineup {
+    let places = [Place { at: coordinates[index], index } for index in 0..coordinates.len()]
+    places.sort_unstable()
+    Lineup { places }
+}
+
+fn Lineup.between(lineup: Lineup, low: i64, high: i64) -> [Place] from { lineup } {
+    let places = lineup.places.view_of()
+    let first = places.partition_point { place => place.at < low }
+    let end = places.partition_point { place => place.at <= high }
+    places[first..std.num.max(first, end)]
+}

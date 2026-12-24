@@ -1,0 +1,87 @@
+namespace rivet
+
+pub struct Oriented {
+    pub mesh: Mesh
+    pub flipped: u64
+}
+
+@derive(Copy)
+priv struct Seam {
+    triangle: u64
+    opposed: bool
+}
+
+pub fn Mesh.oriented(mesh: Mesh) -> Oriented fails { Error } {
+    let flips = spread(seams(mesh)?)?
+    let turned = mesh.clone()
+    for i in 0..flips.len() {
+        if flips[i] { turned.triangles[i] = turned.triangles[i].reversed() }
+    }
+    let topology = turned.topology()?
+    let shells = turned.shells(topology)
+    if shells.any({ shell => shell.volume6 == 0.0 }) { fail .NoVolume }
+    let flipped: u64 = 0
+    for i in 0..flips.len() {
+        let inward = shells[topology.shell_of[turned.triangles[i].a]].volume6 < 0.0
+        if inward { turned.triangles[i] = turned.triangles[i].reversed() }
+        if flips[i] != inward { flipped += 1 }
+    }
+    Oriented { mesh: turned, flipped }
+}
+
+priv fn seams(mesh: Mesh) -> Vec<Seam> fails { Error } {
+    let count = mesh.vertices.len()
+    let seams: Vec<Seam> = []
+    let lone: Map<u64, Option<(u64, bool)>> = Map.new()
+    for triangle in 0..mesh.triangles.len() {
+        let t = mesh.triangles[triangle]
+        if t.a >= count || t.b >= count || t.c >= count { fail .MissingVertex }
+        for _ in 0..3 {
+            let rising = t.a < t.b
+            let edge = if rising { count * t.a + t.b } else { count * t.b + t.a }
+            let side = seams.len()
+            match lone.lookup(edge) {
+                .None => {
+                    seams.push(Seam { triangle, opposed: false })
+                    lone.insert(edge, .Some((side, rising)))
+                },
+                .Some(.Some((other, other_rising))) => {
+                    let opposed = rising == other_rising
+                    seams.push(Seam { triangle: other / 3, opposed })
+                    seams[other] = Seam { triangle, opposed }
+                    lone.insert(edge, .None)
+                },
+                .Some(.None) => fail .CrowdedEdge,
+            }
+            t = t.rotated()
+        }
+    }
+    if lone.values_view().any({ side => side.is_some() }) { fail .OpenMesh }
+    seams
+}
+
+priv fn spread(seams: Vec<Seam>) -> Vec<bool> fails { Error } {
+    let count = seams.len() / 3
+    let flips: Vec<Option<bool>> = Vec.filled(count, .None)
+    for root in 0..count {
+        if flips[root].is_some() { continue }
+        flips[root] = .Some(false)
+        let reached: Vec<u64> = [root]
+        let at: u64 = 0
+        while at < reached.len() {
+            let triangle = reached[at]
+            let flip = flips[triangle] ?? false
+            for seam in seams.view_of()[3 * triangle..3 * triangle + 3] {
+                let wanted = flip != seam.opposed
+                if flips[seam.triangle] is .Some(known) {
+                    if known != wanted { fail .OneSided }
+                } else {
+                    flips[seam.triangle] = .Some(wanted)
+                    reached.push(seam.triangle)
+                }
+            }
+            at += 1
+        }
+    }
+    [flip ?? false for flip in flips]
+}

@@ -1,0 +1,67 @@
+namespace rivet
+
+priv fn pose_of(model: Model, index: u64) -> str {
+    let pose = model.instances[index].pose
+    "${pose.origin.show()} ${pose.angle.show()}"
+}
+
+test "copies share a definition and stand on their own" {
+    let model = built("${PEG}place a peg 10 5 0 90\nplace b peg 0 0 -5 -180", [])?
+    let bounds = model.bounds()?
+    assert model.triangles() == 16 && bounds.low.x == -3_000 && bounds.high.y == 8_000 && bounds.low.z == -5_000
+    assert model.quantity(PartId { index: 0 }) == 2
+    assert whole(model).topology()?.shells == 2 && volume6(whole(model)) == 144_000_000_000
+}
+
+test "placements need known parts, new names and room" {
+    for place in ["place a hub 0 0 0", "place a peg 999 0 0", "place a peg 0 0 999", "place a peg 0 0 0\nplace a peg 1 1 1", "place 8 peg 0 0 0"] {
+        assert refusal("$PEG$place", [])? != "accepted"
+    }
+    assert refusal("part tiny\npoint 0 0\npoint 0.001 0.001\npoint 0 0.001\nextrude 1\nplace a tiny 0 0 0 25", [])? == "line 6: a: this rotation collapses a triangle on the micron grid"
+    let many: str = PEG
+    for i in 0..129 { many.push("place p$i peg 0 0 0\n") }
+    assert refusal(many, [])?.contains("at most 128 instances")
+}
+
+test "a chain of mates aligns local frames and twists" {
+    let model = built("${LEVER}place a lever 10 5 1 90\nmate b lever root a tip -15\nmate c lever origin b tip 60", [])?
+    assert pose_of(model, 1) == "10.000 15.000 3.000 90.000" && pose_of(model, 2) == "10.000 27.000 5.000 180.000"
+    let root = model.frame(model.find_socket("b", "root")?)
+    assert root.origin == model.frame(model.find_socket("a", "tip")?).origin && root.angle.millidegrees == 105_000
+    for mate in ["mate a lever root a tip", "place a lever 0 0 0\nmate b lever neck a tip", "place a lever 0 0 0\nmate b lever root a neck", "mate b missing origin a tip"] {
+        assert refusal("$LEVER$mate", [])?.starts_with("line")
+    }
+}
+
+test "mated frames coincide to the micron at any angle" (seed: u64) {
+    let random = std.rand.seeded(seed)
+    let model = built("param spin 0\n${LEVER}place a lever 5 -2 0 spin\nmate b lever root a tip spin", ["spin=${mm(random.range_i64(-999_999, 999_999))}"])?
+    assert model.frame(model.find_socket("a", "tip")?).origin == model.frame(model.find_socket("b", "root")?).origin
+}
+
+test "ratios turn mated parts, and parts without a drive follow" {
+    let model = built(CHAIN, ["time=60"])?
+    assert [item.pose.angle.millidegrees for item in model.instances] == [150_000, 60_000, 150_000]
+    assert built(CHAIN, ["time=0.001"])?.instances[1].pose.angle.millidegrees == 89_999
+}
+
+test "a pose depends on the motors alone, not on the way there" {
+    let model = built(CHAIN, ["time=0.001"])?
+    let before = model.instances[2].vertices.clone()
+    for value in [-120_000i64, 234_000, -1] {
+        model.motors[0].value = value
+        model.solve()?
+    }
+    assert model.instances[1].pose.angle.millidegrees == 90_001
+    model.motors[0].value = 1
+    model.solve()?
+    assert model.instances[2].vertices == before
+}
+
+test "motors need a range, a use and an owner each" {
+    assert refusal(CHAIN, ["time=360.001"])? == "line 12: motor time is out of its range -360.000 to 360.000 degrees"
+    for line in ["drive a time 1 1", "drive c unknown 1 1", "drive d time 1 1", "drive c time 1 0", "drive c time 1.5 1", "motor unused 0 0 10", "motor time 0 0 1", "motor a 0 2 2", "place d lever 0 0 0"] {
+        assert refusal("$CHAIN\n$line", [])? != "accepted"
+    }
+    assert refusal("param time 0\n$CHAIN", [])?.contains("duplicate motor time")
+}

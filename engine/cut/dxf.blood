@@ -1,0 +1,75 @@
+namespace rivet.cut
+
+priv fn Layer.dxf_name(layer: Layer) -> str { if layer is .Outer { "OUTER" } else { "INNER" } }
+
+priv struct Dxf { out: str = "" }
+
+priv fn Dxf.pair(mut dxf: Dxf, code: u64, value: str) { dxf.out.push("$code\n$value\n") }
+
+priv fn Dxf.point(mut dxf: Dxf, p: rivet.Point) {
+    dxf.pair(10, rivet.mm(p.x))
+    dxf.pair(20, rivet.mm(p.y))
+    dxf.pair(30, "0.000")
+}
+
+priv fn Dxf.entity(mut dxf: Dxf, kind: str, layer: str) {
+    dxf.pair(0, kind)
+    dxf.pair(8, layer)
+}
+
+priv fn Dxf.header(mut dxf: Dxf, bounds: rivet.Bounds) {
+    dxf.pair(0, "SECTION")
+    dxf.pair(2, "HEADER")
+    dxf.pair(9, "$$ACADVER")
+    dxf.pair(1, "AC1009")
+    dxf.pair(9, "$$INSUNITS")
+    dxf.pair(70, "4")
+    dxf.pair(9, "$$MEASUREMENT")
+    dxf.pair(70, "1")
+    dxf.pair(9, "$$EXTMIN")
+    dxf.point(bounds.low)
+    dxf.pair(9, "$$EXTMAX")
+    dxf.point(bounds.high)
+    dxf.pair(0, "ENDSEC")
+}
+
+priv fn Dxf.layers(mut dxf: Dxf) {
+    dxf.pair(0, "SECTION")
+    dxf.pair(2, "TABLES")
+    dxf.pair(0, "TABLE")
+    dxf.pair(2, "LAYER")
+    dxf.pair(70, "3")
+    for (name, color) in [("0", "7"), ("INNER", "3"), ("OUTER", "7")] {
+        dxf.pair(0, "LAYER")
+        dxf.pair(2, name)
+        dxf.pair(70, "0")
+        dxf.pair(62, color)
+        dxf.pair(6, "CONTINUOUS")
+    }
+    dxf.pair(0, "ENDTAB")
+    dxf.pair(0, "ENDSEC")
+}
+
+pub fn Outline.dxf(outline: Outline) -> str {
+    let dxf = Dxf {}
+    dxf.header(outline.bounds)
+    dxf.layers()
+    dxf.pair(0, "SECTION")
+    dxf.pair(2, "ENTITIES")
+    for contour in outline.contours {
+        let layer = contour.layer.dxf_name()
+        dxf.entity("POLYLINE", layer)
+        dxf.pair(66, "1")
+        dxf.point(rivet.ORIGIN)
+        dxf.pair(70, "1")
+        for p in contour.ring {
+            dxf.entity("VERTEX", layer)
+            dxf.point(p)
+            dxf.pair(70, "0")
+        }
+        dxf.entity("SEQEND", layer)
+    }
+    dxf.pair(0, "ENDSEC")
+    dxf.pair(0, "EOF")
+    dxf.out
+}

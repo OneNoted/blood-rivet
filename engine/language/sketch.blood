@@ -1,0 +1,172 @@
+namespace rivet
+
+const MAX_DATUMS: u64 = 129
+
+@derive(Copy, Eq)
+priv enum Pen {
+    Outline
+    Hole
+    Up
+}
+
+struct Sketch {
+    name: str
+    line: u64
+    pen: Pen = .Outline
+    outline: Vec<Point> = []
+    holes: Vec<Vec<Point>> = []
+    datums: Vec<Datum>
+    gear: Option<Gear> = .None
+    material: Option<Material> = .None
+}
+
+fn Sketch.new(name: str, line: u64) -> Sketch {
+    Sketch { name: name.clone(), line, datums: [Datum { name: "origin", pose: Pose {} }] }
+}
+
+fn Sketch.read(mut sketch: Sketch, mut line: Line, scope: Scope, materials: Vec<Material>) fails { Error } {
+    match line.statement {
+        .Use => {
+            let name = line.word()
+            if sketch.material.is_some() { fail .SecondMaterial }
+            let index = materials.find_index({ material => material.name == name }) ?? fail .Unknown { kind: .Material, name }
+            sketch.material = .Some(materials[index].clone())
+        },
+        .Datum => {
+            let name = line.name()?
+            if sketch.datums.any({ datum => datum.name == name }) { fail .Duplicate { kind: .Datum, name } }
+            if sketch.datums.len() >= MAX_DATUMS { fail .TooManyDatums }
+            sketch.datums.push(Datum { name, pose: line.pose(scope)? })
+        },
+        .Point => sketch.put(line.point(scope)?)?,
+        .Circle => sketch.start(line.circle(scope)?)?,
+        .Capsule => sketch.start(line.capsule(scope)?)?,
+        .Gear => {
+            let gear = line.gear(scope)?
+            sketch.start(gear.outline()?)?
+            sketch.gear = .Some(gear)
+        },
+        .Hole => {
+            sketch.cut([])?
+            sketch.pen = .Hole
+        },
+        .Bore => sketch.cut(line.circle(scope)?)?,
+        .Slot => sketch.cut(line.capsule(scope)?)?,
+        .Bolts => sketch.bolts(mut line, scope)?,
+        .Windows => sketch.windows(mut line, scope)?,
+        .Ticks => sketch.ticks(mut line, scope)?,
+        _ => fail .InsidePart { statement: line.statement, part: sketch.name.clone() },
+    }
+}
+
+priv fn Sketch.require_room(sketch: Sketch, corners: u64) fails { Error } {
+    let used = sketch.outline.len()
+    for hole in sketch.holes { used += hole.len() }
+    if used + corners > MAX_CORNERS { fail .TooManyCorners }
+}
+
+priv fn Sketch.put(mut sketch: Sketch, p: Point) fails { Error } {
+    sketch.require_room(1)?
+    match sketch.pen {
+        .Outline => sketch.outline.push(p),
+        .Hole => {
+            let last = sketch.holes.len() - 1
+            sketch.holes[last].push(p)
+        },
+        .Up => fail .ProfileClosed,
+    }
+}
+
+priv fn Sketch.start(mut sketch: Sketch, move ring: Vec<Point>) fails { Error } {
+    if !sketch.outline.is_empty() { fail .SecondOutline }
+    sketch.outline = ring
+    sketch.pen = .Up
+}
+
+priv fn Sketch.cut(mut sketch: Sketch, move ring: Vec<Point>) fails { Error } {
+    let holes = sketch.holes.len()
+    if sketch.outline.len() < 3 { fail .OutlineFirst }
+    if holes > 0 && sketch.holes[holes - 1].len() < 3 { fail .UnfinishedHole }
+    sketch.require_room(ring.len())?
+    sketch.holes.push(ring)
+    sketch.pen = .Up
+}
+
+priv fn Line.circle(mut line: Line, scope: Scope) -> Vec<Point> fails { Error } {
+    let center = line.point(scope)?
+    let radius = line.length(scope)?
+    let facets = line.count(scope)?
+    circle(center, radius, facets, line.angle(scope)?)?
+}
+
+priv fn Line.capsule(mut line: Line, scope: Scope) -> Vec<Point> fails { Error } {
+    let from = line.point(scope)?
+    let to = line.point(scope)?
+    let radius = line.length(scope)?
+    capsule(from, to, radius, line.count(scope)?)?
+}
+
+priv fn Line.gear(mut line: Line, scope: Scope) -> Gear fails { Error } {
+    let center = line.point(scope)?
+    let module = line.length(scope)?
+    let teeth = line.count(scope)?
+    let thinning = line.length(scope)?
+    let segments = line.count(scope)?
+    Gear { center, module, teeth, thinning, segments, phase: line.angle(scope)? }
+}
+
+priv fn Sketch.bolts(mut sketch: Sketch, mut line: Line, scope: Scope) fails { Error } {
+    let center = line.point(scope)?
+    let pitch = line.length(scope)?
+    let count = line.count(scope)?
+    let radius = line.length(scope)?
+    let facets = line.count(scope)?
+    let phase = line.angle(scope)?
+    if pitch <= 0 { fail .BadRadius }
+    if count < 2 { fail .PatternCount }
+    sketch.require_room(count * facets)?
+    for angle in around(count, phase) {
+        sketch.cut(circle(polar(center, pitch.to_f64(), angle), radius, facets, Angle {})?)?
+    }
+}
+
+priv fn Line.band(mut line: Line, scope: Scope) -> Band fails { Error } {
+    let center = line.point(scope)?
+    let inner = line.length(scope)?
+    let outer = line.length(scope)?
+    let band = Band { center, inner, outer, count: line.count(scope)? }
+    band.check()?
+    band
+}
+
+priv fn Sketch.windows(mut sketch: Sketch, mut line: Line, scope: Scope) fails { Error } {
+    let band = line.band(scope)?
+    let width = Angle { millidegrees: line.length(scope)? }
+    let segments = line.count(scope)?
+    if width.millidegrees <= 0 || width.millidegrees * band.count.to_i64() >= FULL_TURN { fail .WindowWidth }
+    if segments == 0 { fail .NoSegments }
+    sketch.require_room(band.count * 2 * (segments + 1))?
+    for angle in around(band.count, line.angle(scope)?) { sketch.cut(band.window(angle, width, segments))? }
+}
+
+priv fn Sketch.ticks(mut sketch: Sketch, mut line: Line, scope: Scope) fails { Error } {
+    let band = line.band(scope)?
+    let radius = line.length(scope)?
+    let facets = line.count(scope)?
+    if radius.to_f64() >= band.inner.to_f64() * (std.f64.PI / band.count.to_f64()).sin() { fail .TicksMeet }
+    sketch.require_room(band.count * (facets + 2))?
+    for angle in around(band.count, line.angle(scope)?) { sketch.cut(band.tick(angle, radius, facets)?)? }
+}
+
+fn Sketch.extruded(move sketch: Sketch, height: i64) -> Part fails { Error } {
+    let Sketch { name, line, outline, holes, datums, gear, material, .. } = move sketch
+    try {
+        let profile = Profile.new(outline, holes)?
+        let mesh = profile.extruded(height)?
+        let topology = mesh.topology()?
+        if topology.shells != 1 || topology.handles != profile.holes() { fail .CannotTriangulate }
+        Part { name: name.clone(), line, material, gear, datums, profile, height, mesh, edges: topology.edges }
+    } catch {
+        error => fail .InPart { part: name, error },
+    }
+}

@@ -1,0 +1,61 @@
+namespace rivet.motion
+
+@derive(std.Json, Eq)
+pub struct Watch {
+    pub motor: str
+    pub intervals: u64
+    pub instance: str
+    pub datum: str
+}
+
+@derive(std.Json, Eq)
+pub struct Guard {
+    pub first: str
+    pub second: str
+    pub gap: str
+}
+
+pub fn Watch.parse(text: str) -> Option<Watch> {
+    let words = text.split(":")
+    if words.len() != 4 || words.any({ word => word.is_empty() }) { return .None }
+    let intervals = std.num.parse_u64(words[1]) ?? return .None
+    .Some(Watch { motor: words[0].clone(), intervals, instance: words[2].clone(), datum: words[3].clone() })
+}
+
+pub fn Guard.parse(text: str) -> Option<Guard> {
+    let words = text.split(":")
+    if words.len() != 3 || words.any({ word => word.is_empty() }) { return .None }
+    .Some(Guard { first: words[0].clone(), second: words[1].clone(), gap: words[2].clone() })
+}
+
+pub fn Travel.new(model: rivet.Model, motor: str, intervals: u64) -> Travel fails { rivet.Error } {
+    Travel { motor: model.find_motor(motor)?, intervals: Intervals.check(intervals) ?? fail .IntervalCount }
+}
+
+pub fn follow(model: rivet.Model, watch: Watch, guard: Option<Guard>) -> Trail fails { rivet.Error } {
+    let travel = Travel.new(model, watch.motor, watch.intervals)?
+    let probe: Option<Probe> = if guard is .Some(pair) { .Some(Probe.new(model, pair.first, pair.second, pair.gap)?) } else { .None }
+    trail(model, travel, model.find_socket(watch.instance, watch.datum)?, probe)?
+}
+
+impl cli.Value for Watch {
+    fn kind() -> cli.Kind { .One }
+
+    fn read(move texts: Vec<str>) -> Watch fails { cli.ValueError } {
+        let text = cli.internal.last(texts)
+        Watch.parse(text) ?? fail cli.ValueError { text, expected: "MOTOR:INTERVALS:INSTANCE:DATUM" }
+    }
+
+    fn choices() -> Vec<str> { [] }
+}
+
+impl cli.Value for Guard {
+    fn kind() -> cli.Kind { .One }
+
+    fn read(move texts: Vec<str>) -> Guard fails { cli.ValueError } {
+        let text = cli.internal.last(texts)
+        Guard.parse(text) ?? fail cli.ValueError { text, expected: "FIRST:SECOND:GAP" }
+    }
+
+    fn choices() -> Vec<str> { [] }
+}

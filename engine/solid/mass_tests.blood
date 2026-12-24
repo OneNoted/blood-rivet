@@ -1,0 +1,32 @@
+namespace rivet
+
+const BRICK: str = "material resin 1.25 84daE2\npart pad\nuse resin\npoint 0 0\npoint 20 0\npoint 20 10\npoint 0 10\nextrude 4\n"
+
+priv fn near(a: f64, b: f64) -> bool { (a - b).abs() < 1e-6 }
+
+test "a block has its textbook mass, center and moment" {
+    let mass = built(BRICK, [])?.parts[0].mass()?
+    assert near(mass.grams, 1.0) && near(mass.x, 10.0) && near(mass.y, 5.0) && near(mass.z, 2.0) && near(mass.polar, 500.0 / 12.0)
+}
+
+test "two placed blocks add up about their common axis" {
+    let model = built("${BRICK}place a pad 0 0 0\nplace b pad 15 10 5 90", [])?
+    let mass = model.parts[0].mass()?
+    let second = mass.moved(model.instances[1].pose)
+    assert near(second.x, 10.0) && near(second.y, 20.0) && near(second.z, 7.0)
+    let total = mass.moved(model.instances[0].pose).plus(second)
+    assert near(total.grams, 2.0) && near(total.y, 12.5) && near(total.z, 4.5) && near(total.polar, 195.0 + 5.0 / 6.0)
+}
+
+test "an opening shifts the center far from the origin" {
+    let part = built("material acrylic 1 101010\npart plate\nuse acrylic\ncircle 960 0 10 4\nbore 965 0 2 4\nextrude 5", [])?.parts[0].clone()
+    assert near(part.mass()?.x, 959.0 + 19.0 / 24.0) && near(part.mass()?.y, 0.0)
+}
+
+test "materials need a density, a color and a name of their own" {
+    assert (try built(PEG, [])?.parts[0].mass()) is .Err(.NoMaterial { .. })
+    for material in ["material a -1 aabbcc", "material a 1 fff", "material a 2 unsafe", "material 1 3 cccccc", "material a 1 ffffff\nmaterial a 2 123456"] {
+        assert refusal("$material\n$PEG", [])? != "accepted"
+    }
+    assert refusal("part a\nuse missing\ncircle 0 0 1 4\nextrude 1", [])? == "line 2: unknown material missing"
+}

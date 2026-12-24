@@ -1,0 +1,126 @@
+namespace rivet.sheet
+
+@derive(Copy, Eq, std.Name)
+enum Anchor {
+    Start
+    Middle
+    End
+}
+
+struct Canvas { out: str = "" }
+
+const PAPER: str = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"297mm\" height=\"210mm\" viewBox=\"0 0 297 210\">\n"
+
+const PALETTE: [str; 12] = [
+    "#b5d5da", "#f0bf74", "#e68562", "#7dc19e", "#8d9fcd", "#cab2d3",
+    "#cedd82", "#efbbb5", "#89b9da", "#d0b38b", "#afc4af", "#e0d2b9",
+]
+
+fn body_color(index: u64) -> str { PALETTE[index % PALETTE.len()] }
+
+fn Canvas.raw(mut canvas: Canvas, text: str) { canvas.out.push(text) }
+
+fn Canvas.text(mut canvas: Canvas, x: i64, y: i64, anchor: Anchor, style: str, text: str) {
+    canvas.raw("<text x=\"${rivet.mm(x)}\" y=\"${rivet.mm(y)}\" text-anchor=\"${anchor.name()}\" class=\"$style\">$text</text>\n")
+}
+
+fn Canvas.row(mut canvas: Canvas, y: i64, key: str, value: str) {
+    canvas.text(208_000, y, .Start, "mono", key)
+    canvas.text(284_000, y, .End, "mono", value)
+}
+
+fn Canvas.line(mut canvas: Canvas, x: i64, y: i64, dx: i64, dy: i64, style: str) {
+    canvas.raw("<path class=\"$style\" d=\"M${rivet.mm(x)} ${rivet.mm(y)}l${rivet.mm(dx)} ${rivet.mm(dy)}\"/>\n")
+}
+
+fn Canvas.rings(mut canvas: Canvas, shape: rivet.Profile, corners: [rivet.Point]) {
+    for ring in 0..shape.rings() {
+        let points = ["${rivet.mm(p.x)} ${rivet.mm(p.y)}" for p in corners[shape.starts[ring]..shape.starts[ring + 1]]]
+        canvas.raw("M${std.text.join(points, "L")}Z")
+    }
+}
+
+fn Canvas.finish(move canvas: Canvas) -> str {
+    canvas.raw("</svg>\n")
+    canvas.out
+}
+
+priv fn Canvas.arrow(mut canvas: Canvas, width: i64, label: str) {
+    if width >= 10_000 {
+        canvas.line(0, 0, width, 0, "arrow")
+    } else {
+        canvas.line(-4_500, 0, 4_500, 0, "outside")
+        canvas.line(width + 4_500, 0, -4_500, 0, "outside")
+    }
+    canvas.text(width / 2, -1_400, .Middle, "dim", label)
+}
+
+fn Canvas.width_dimension(mut canvas: Canvas, view: View, corners: [rivet.Point]) {
+    let width = view.right - view.left
+    let y = view.bottom + 11_000
+    canvas.raw("<g id=\"width\" transform=\"translate(${rivet.mm(view.left)} ${rivet.mm(y)})\">\n")
+    canvas.line(0, 1_800, 0, view.lowest_at(corners, view.bounds.low.x) - y - 300, "fine")
+    canvas.line(width, 1_800, 0, view.lowest_at(corners, view.bounds.high.x) - y - 300, "fine")
+    canvas.arrow(width, rivet.mm(view.bounds.size().x))
+    canvas.raw("</g>\n")
+}
+
+fn Canvas.depth_dimension(mut canvas: Canvas, view: View, corners: [rivet.Point]) {
+    let lower = view.leftmost_at(corners, view.bounds.low.y)
+    let upper = view.leftmost_at(corners, view.bounds.high.y)
+    canvas.height_dimension("depth", view.left, view.top, view.bottom, view.bounds.size().y, lower, upper)
+}
+
+fn Canvas.height_dimension(mut canvas: Canvas, id: str, left: i64, top: i64, bottom: i64, size: i64, lower: i64, upper: i64) {
+    let x = left - 12_000
+    canvas.raw("<g id=\"$id\" transform=\"translate(${rivet.mm(x)} ${rivet.mm(bottom)}) rotate(-90)\">\n")
+    canvas.line(0, -1_800, 0, lower - x + 300, "fine")
+    canvas.line(bottom - top, -1_800, 0, upper - x + 300, "fine")
+    canvas.arrow(bottom - top, rivet.mm(size))
+    canvas.raw("</g>\n")
+}
+
+fn Canvas.cutting_plane(mut canvas: Canvas, view: View, y: i64, label_y: i64) {
+    canvas.line(view.left - 5_800, y, view.right - view.left + 11_600, 0, "axis")
+    canvas.text(view.left - 4_600, label_y, .Middle, "label", "A")
+    canvas.text(view.right + 4_600, label_y, .Middle, "label", "A")
+}
+
+const DRAWING_STYLE: str = r##"<defs><style>text{font-family:DejaVu Sans,sans-serif;font-size:3.1px;fill:#162e3e}.title{font-family:DejaVu Sans Mono,monospace;font-size:6px;font-weight:bold}.label{font-weight:bold;letter-spacing:.42px;font-size:2.9px;fill:#155e6b}.alarm{fill:#b72f28;font-weight:bold}.mono,.dim{font-family:DejaVu Sans Mono,monospace;font-size:3px}.dim{fill:#934423}.small{font-size:2.55px}.edge{stroke:#162e3e;stroke-width:.35;stroke-linejoin:round}.fine{stroke:#889ba5;stroke-width:.17}.axis{stroke:#155e6b;stroke-width:.19;stroke-dasharray:5 1 1 1}.cross{stroke:#155e6b;stroke-width:.19}.arrow,.outside{stroke:#934423;stroke-width:.2;marker-end:url(#head)}.arrow{marker-start:url(#tail)}</style>
+<marker id="head" markerWidth="3" markerHeight="2" refX="3" refY="1" orient="auto" markerUnits="userSpaceOnUse"><path fill="#934423" d="M0 .4L3 1L0 1.6Z"/></marker>
+<marker id="tail" markerWidth="3" markerHeight="2" refX="0" refY="1" orient="auto" markerUnits="userSpaceOnUse"><path fill="#934423" d="M3 .4L0 1L3 1.6Z"/></marker>
+<pattern id="hatch" width="2.5" height="2.5" patternUnits="userSpaceOnUse"><path d="M0 2.5L2.5 0" stroke="#155e6b" stroke-width=".22"/></pattern></defs>
+<rect width="297" height="210" fill="white"/><path class="edge" fill="none" d="M8 8H289V202H8ZM8 23H289M203 8V202M8 137H203M8 187H289"/>
+"##
+
+@derive(Copy, Eq)
+enum Subject {
+    Component
+    Assembly
+}
+
+fn Canvas.drawing(name: str, subject: Subject) -> Canvas {
+    let canvas = Canvas { out: PAPER }
+    canvas.raw("<title>$name | Plan and section</title>\n")
+    canvas.raw(DRAWING_STYLE)
+    canvas.text(13_000, 17_600, .Start, "title", name)
+    match subject {
+        .Component => canvas.text(13_000, 30_000, .Start, "label", "01   PLAN"),
+        .Assembly => canvas.text(198_000, 17_300, .End, "label", "01   PLAN"),
+    }
+    canvas.text(13_000, 144_000, .Start, "label", "02   SECTION A-A")
+    canvas.text(208_000, 17_300, .Start, "label", if subject is .Component { "COMPONENT DRAWING" } else { "ASSEMBLY DRAWING" })
+    canvas.text(284_000, 17_300, .End, "mono", "01 / 01")
+    canvas
+}
+
+fn Canvas.footer(mut canvas: Canvas, facts: [(i64, str, str)], view: View) {
+    for (x, label, value) in facts {
+        canvas.text(x, 193_000, .Start, "label", label)
+        canvas.text(x, 198_500, .Start, "mono", value)
+    }
+    canvas.text(208_000, 193_000, .Start, "label", "SCALE")
+    canvas.text(208_000, 198_500, .Start, "mono", "${view.scale.drawn}:${view.scale.real}")
+    canvas.text(284_000, 193_000, .End, "label", "A4 / MM")
+    canvas.text(284_000, 198_500, .End, "small", "PRINT AT ACTUAL SIZE")
+}

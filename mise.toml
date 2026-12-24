@@ -4,7 +4,7 @@ run = "blood check"
 
 [tasks.lint]
 description = "Lint every package"
-run = "blood lint $(git ls-files '*.blood')"
+run = "blood lint engine cli wasm"
 
 [tasks.test]
 description = "Run every test"
@@ -13,3 +13,36 @@ run = "blood test"
 [tasks.build]
 description = "Build the program as build/rivet"
 run = ["mkdir -p build", "blood build -o build/rivet"]
+
+[tasks.wasm]
+description = "Build the library for browsers as build/rivet.wasm"
+run = ["mkdir -p build", "blood build rivet.wasm --target wasm32-unknown-unknown --emit cdylib --opt z -o build/rivet.wasm"]
+
+[tasks.pack]
+description = "Copy the viewer and the library into the program, after a change in viewer/, wasm/ or engine/"
+depends = ["wasm"]
+run = ["viewer/pack.sh build/rivet.wasm > build/page.blood", "mv build/page.blood cli/page.blood"]
+
+[tasks.demo]
+description = "Write three example pages to build/"
+depends = ["build"]
+run = [
+    "build/rivet view examples/ram.riv build/ram.html --trail turn:120:rod:mid --gauge carriage:anvil:5 --replace",
+    "build/rivet view examples/meridian.riv build/meridian.html --replace",
+    "build/rivet view examples/flange.riv build/flange.html --replace",
+]
+
+[tasks.test-module]
+description = "Compare the library for browsers with the program (needs Node)"
+depends = ["build", "wasm"]
+run = "node tests/module.mjs"
+
+[tasks.test-page]
+description = "Use exported pages in headless Chromium (needs Node, and CHROMIUM if it is not called chromium)"
+depends = ["build"]
+run = "node tests/page.mjs"
+
+[tasks.oracle]
+description = "Check STEP files with Open CASCADE (needs Python and DRAWEXE)"
+depends = ["build"]
+run = "python3 tests/oracle/step.py"

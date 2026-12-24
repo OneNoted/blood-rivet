@@ -1,0 +1,41 @@
+namespace rivet
+
+fn add_tetrahedron(mut mesh: Mesh, a: u64, b: u64, c: u64, d: u64) {
+    for (i, j, k) in [(a, b, c), (a, d, b), (a, c, d), (d, c, b)] { mesh.triangles.push(Triangle { a: i, b: j, c: k }) }
+}
+
+test "two solids that share one corner are not one shell" {
+    let mesh = Mesh { vertices: [
+        ORIGIN, Point { x: 1 }, Point { y: 1 }, Point { z: 1 }, Point { x: -1 }, Point { y: -1 }, Point { z: -1 },
+    ] }
+    add_tetrahedron(mut mesh, 0, 1, 2, 3)
+    assert mesh_refusal(mesh) == "unused vertex 5"
+    add_tetrahedron(mut mesh, 0, 4, 6, 5)
+    assert mesh_refusal(mesh) == "disconnected fan at vertex 1"
+}
+
+test "shells and through holes are counted apart" {
+    let mesh = Mesh { vertices: [
+        ORIGIN, Point { x: 1 }, Point { y: 1 }, Point { z: 1 }, Point { x: -3 }, Point { x: -1 }, Point { y: -1 }, Point { z: -1 },
+    ] }
+    add_tetrahedron(mut mesh, 0, 1, 2, 3)
+    add_tetrahedron(mut mesh, 4, 5, 6, 7)
+    let pair = mesh.topology()?
+    assert pair.shells == 2 && pair.edges == 12 && pair.handles == 0
+    let plate = Profile.new(square(0, 0, 20), [square(2, 3, 5), square(10, 10, 2)])?.extruded(3)?.topology()?
+    assert plate.shells == 1 && plate.handles == 2
+}
+
+test "open seams, reversed, flat and dangling triangles are refused" {
+    let block = Mesh.block(Point { x: 1, y: 2, z: 3 })?
+    let open = Mesh { vertices: block.vertices.clone(), triangles: block.triangles.view_of()[1..].to_vec() }
+    assert mesh_refusal(open).contains("open edge")
+    block.triangles[0] = block.triangles[0].reversed()
+    assert mesh_refusal(block).contains("repeated directed edge")
+    let flat = Mesh { vertices: [ORIGIN, Point { x: 1 }, Point { x: 2 }] }
+    assert mesh_refusal(flat) == "the mesh is empty"
+    flat.triangles.push(Triangle { a: 0, b: 1, c: 2 })
+    assert mesh_refusal(flat) == "a triangle collapses on the micron grid"
+    flat.triangles[0].b = 3
+    assert mesh_refusal(flat) == "a triangle names a missing vertex"
+}

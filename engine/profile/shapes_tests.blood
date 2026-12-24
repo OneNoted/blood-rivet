@@ -1,0 +1,65 @@
+namespace rivet
+
+priv fn at_line_three(feature: str) -> bool fails { NotFound } {
+    refusal("part p\ncircle 0 0 24 48\n$feature\nextrude 1", [])?.starts_with("line 3:")
+}
+
+test "four facets make an exact diamond in the asked phase" {
+    let ring = circle(xy(10, -20), 5_000, 4, Angle { millidegrees: 90_000 })?
+    assert ring == [xy(10, 4_980), xy(-4_990, -20), xy(10, -5_020), xy(5_010, -20)]
+    assert ring_area(ring) == 100_000_000
+}
+
+test "even circles and capsules are symmetric about their center" {
+    let ring = circle(xy(-780, 200), 13_456, 38, Angle { millidegrees: -1_234 })?
+    for i in 0..19 { assert ring[i].plus(ring[i + 19]) == xy(-1_560, 400) }
+    let slot = capsule(xy(-3_000, 4_000), xy(0, 8_000), 1_000, 16)?
+    assert slot[4] == xy(600, 8_800)
+    for i in 0..9 { assert slot[i].plus(slot[i + 9]) == xy(-3_000, 12_000) }
+    let flat = capsule(ORIGIN, xy(12, 0), 2, 4)?
+    assert flat.len() == 6 && ring_area(flat) == 112 && flat[0] == xy(12, -2) && flat[4] == xy(-2, 0)
+}
+
+test "a circle takes its facets and phase from expressions" {
+    let source = "param n 6\npart boss\ncircle 0 0 25 n 180/n\nextrude 8"
+    let part = built(source, [])?.parts[0].clone()
+    assert part.mesh.triangles.len() == 20 && part.profile.corners[0] == xy(21_651, 12_500)
+    assert built(source, ["n=4"])?.parts[0].profile.corners[0].x == 17_678
+}
+
+test "circles outside the limits are refused" {
+    for circle in ["1 1 4", "0 0 5 2", "0 0 5 4.5", "0 0 2 300", "0 0 -3 8", "999 0 4 8", "0 0 0.001 32", "1 1 5 8\npoint 0 0"] {
+        assert refusal("part p\ncircle $circle\nextrude 2", [])? != "accepted"
+    }
+}
+
+test "a bolt circle follows its count and phase" {
+    let source = "param n 4\npart flange\ncircle 0 0 40 48\nbolts 0 0 30 n 4 12 90\nextrude 2"
+    assert built(source, [])?.parts[0].profile.holes() == 4
+    let pair = built(source, ["n=2"])?.parts[0].profile.clone()
+    assert pair.holes() == 2 && pair.ring(1).all { p => p.y > 25_000 }
+    assert refusal(source, ["n=180"])?.contains("2048") && refusal(source, ["n=30"])?.contains("overlap")
+}
+
+test "windows and ticks repeat exactly around their center" {
+    let rotor = built("part rotor\ncircle 1 2 20 48\nbore 1 2 2 16\nwindows 1 2 5 17 4 60 6 30\nextrude 4", [])?.parts[0].profile.clone()
+    assert rotor.holes() == 5 && rotor.ring(2).len() == 14
+    assert rotor.ring(2)[0] == xy(6_000, 2_000) && rotor.ring(2)[13] == xy(18_000, 2_000)
+    for i in 0..14 { assert rotor.ring(2)[i].plus(rotor.ring(4)[i]) == xy(2_000, 4_000) }
+    let dial = built("part face\ncircle 0 0 30 48\nbore 0 0 20 48\nticks 0 0 24 28 12 0.6 8 90\nextrude 1", [])?.parts[0].profile.clone()
+    assert dial.holes() == 13 && Bounds.of(dial.ring(2)) == Bounds { low: xy(-600, 23_400), high: xy(600, 28_600) }
+}
+
+test "patterns that touch, vanish or are malformed name their line" {
+    for feature in [
+        "bolts 0 0 10 5 2", "bolts 0 0 10 2.5 2 8", "slot 0 0 0 0 4 8", "slot 0 0 10 10 4 7", "slot 0 0 10 10 0 4",
+        "windows 0 0 4 8 6 60 3", "windows 0 0 4 8 6 0 3", "windows 0 0 4 8 5.2 50 4", "windows 0 0 4 8 4 50 0", "windows 0 0 0 8 4 45 4",
+        "ticks 0 0 4 4 5 0.1 8", "ticks 0 0 4 8 20 1 6", "ticks 0 0 4 8 5 0.7 5", "ticks 0 0 4 8 80 0.001 32", "ticks 0 0 7 4 6 1 8",
+    ] {
+        assert at_line_three(feature)?
+    }
+}
+
+test "a rim can carry more than 512 corners" {
+    assert built("part rotor\ncircle 0 0 90 96\nbolts 0 0 82 48 3 12\nextrude 2", [])?.parts[0].profile.holes() == 48
+}

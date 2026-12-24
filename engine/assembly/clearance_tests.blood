@@ -1,0 +1,59 @@
+namespace rivet
+
+priv fn bars(shape: str, pose: str, minimum: i64) -> Clearance fails { Error, NotFound } {
+    built("part bar\n${shape}\nextrude 1\nplace a bar 0 0 0\nplace b bar $pose", [])?.clearance(InstanceId { index: 0 }, InstanceId { index: 1 }, minimum)?
+}
+
+const BAR: str = "point -5 -1\npoint 5 -1\npoint 5 1\npoint -5 1"
+const TILE: str = "point 0 0\npoint 10 0\npoint 10 10\npoint 0 10"
+
+test "plan and height combine into one distance" {
+    let expected: [(str, f64, i64, f64); 5] = [("13 14 13", 5_000.0, 12_000, 13_000.0), ("-12.5 2 0", 2_500.0, 0, 2_500.0), ("3 4 -9", 0.0, 8_000, 8_000.0), ("0 10 0", 0.0, 0, 0.0), ("0 5 1", 0.0, 0, 0.0)]
+    for (pose, plan, axial, gap) in expected {
+        let found = bars(TILE, pose, 0)?
+        assert found.plan == plan && found.axial == axial && found.gap == gap && !found.short
+    }
+    assert bars(TILE, "0 0 0", 0)?.short
+}
+
+test "the closest corners are named, and equality is enough" {
+    let found = bars(BAR, "13 6 13", 13_000)?
+    assert !found.short && found.first == Spot { x: 5_000.0, y: 1_000.0, z: 1_000.0 } && found.second == Spot { x: 8_000.0, y: 5_000.0, z: 13_000.0 }
+    assert bars(BAR, "13 6 13", 13_001)?.short
+}
+
+test "crossed bars share a point although no corner lies in the other" {
+    let found = bars(BAR, "0 0 -4 90", 3_000)?
+    assert !found.short && found.contact is .Apart && found.first.x == found.second.x && found.first.y == found.second.y
+    assert found.first.x.abs() <= 1_000.0 && found.first.z == 0.0 && found.second.z == -3_000.0
+    assert bars(BAR, "0 0 0 90", 0)?.short && !bars(BAR, "0 0 1 90", 0)?.short
+}
+
+test "a gap below a micron is measured from both sides" {
+    let model = built("part rim\ncircle 0 0 6 8\nbore 0 0 2 4\nextrude 1\npart key\ncircle 0 0 1.999 4\nextrude 1\nplace gate rim 0 0 0\nplace pin key 0 0 0", [])?
+    for (a, b) in [(0u64, 1u64), (1, 0)] {
+        let found = model.clearance(InstanceId { index: a }, InstanceId { index: b }, 1)?
+        assert found.short && (found.gap - 0.5f64.sqrt()).abs() < 1e-9
+    }
+}
+
+test "the gap of a turning blade matches the exact solution" (seed: u64) {
+    let random = std.rand.seeded(seed)
+    let rise = random.range_i64(-3_000, 3_000)
+    let minimum = random.range_i64(0, 2_500)
+    let source = "part frame\npoint -20 -20\npoint 20 -20\npoint 20 20\npoint -20 20\nhole\npoint 14 0\npoint 0 14\npoint -14 0\npoint 0 -14\nextrude 1\npart blade\npoint -10 -1\npoint 10 -1\npoint 10 1\npoint -10 1\nextrude 1\nplace rim frame 0 0 0\nplace vane blade 0 0 ${mm(rise)}\nmotor theta 0 0 360\ndrive vane theta 1 1"
+    let model = built(source, [])?
+    for step in 0..45 {
+        model.motors[0].value = step.to_i64() * 8_000
+        model.solve()?
+        let most: i64 = 0
+        for corner in model.instances[1].vertices { most = std.num.max(most, corner.x.abs() + corner.y.abs()) }
+        let slack = std.num.max(0, 14_000 - most).to_f64()
+        let height = std.num.max(0, rise.abs() - 1_000)
+        let squared = slack * slack / 2.0 + (height * height).to_f64()
+        let found = model.clearance(InstanceId { index: 0 }, InstanceId { index: 1 }, minimum)?
+        let inside = most > 14_000 && rise.abs() < 1_000
+        assert (found.contact is .Overlap) == inside && (found.gap - squared.sqrt()).abs() < 0.002
+        assert found.short == (inside || squared < (minimum * minimum).to_f64())
+    }
+}

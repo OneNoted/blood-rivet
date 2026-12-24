@@ -1,0 +1,85 @@
+namespace rivet
+
+@derive(Copy, Eq, std.Enum)
+pub enum GearIssue {
+    NoFaceWidth
+    RootInterference
+    ShortContact
+    NegativeBacklash
+    OutOfPhase
+    FacetedOverlap
+}
+
+pub struct Meshing {
+    pub teeth: (u64, u64)
+    pub center: f64
+    pub nominal: f64
+    pub pressure: f64
+    pub contact_ratio: f64
+    pub backlash: f64
+    pub phase_error: f64
+    pub root_clearance: f64
+    pub face_width: i64
+    pub contact: Contact
+    pub issues: Vec<GearIssue>
+}
+
+pub fn Model.meshing(model: Model, driver: InstanceId, follower: InstanceId) -> Meshing fails { Error } {
+    let (first, second) = model.gears(driver, follower)?
+    let a = first.wheel()
+    let b = second.wheel()
+    let one = model.instance(driver).pose
+    let two = model.instance(follower).pose
+    let line = two.apply(second.center).minus(one.apply(first.center))
+    let center = line.plan_length()
+    if center <= a.base + b.base { fail .GearsTooClose }
+    let pressure = ((a.base + b.base) / center).acos()
+    let contact_ratio = a.contact_ratio(b, center * pressure.sin())
+    let spread = center / (a.pitch + b.pitch)
+    let pitch = a.tooth * a.pitch * spread
+    let backlash = pitch - 2.0 * (a.thickness(a.pitch * spread) + b.thickness(b.pitch * spread))
+    let bearing = line.y.to_f64().atan2(line.x.to_f64())
+    let phase = first.cycles(one, bearing) + second.cycles(two, bearing + std.f64.PI) - 0.5
+    let phase_error = (phase - phase.round()).abs() * pitch
+    let root_clearance = center - a.tip - b.root
+    let bounds = Bounds.of(model.instance(driver).vertices)
+    let depth = bounds.shared_height(Bounds.of(model.instance(follower).vertices))
+    let contact = model.footprint(driver).contact(model.footprint(follower), depth)
+    let checks = [
+        (depth <= 0, GearIssue.NoFaceWidth)
+        (root_clearance < 0.0, GearIssue.RootInterference)
+        (contact_ratio < 1.0, GearIssue.ShortContact)
+        (rounded(backlash * 1_000.0) < 0, GearIssue.NegativeBacklash)
+        (rounded((2.0 * phase_error - backlash) * 1_000.0) > 0, GearIssue.OutOfPhase)
+        (contact is .Overlap, GearIssue.FacetedOverlap)
+    ]
+    Meshing {
+        teeth: (first.teeth, second.teeth)
+        center
+        nominal: a.pitch + b.pitch
+        pressure: pressure * 180.0 / std.f64.PI
+        contact_ratio
+        backlash
+        phase_error
+        root_clearance
+        face_width: std.num.max(0, depth)
+        contact
+        issues: [issue for (found, issue) in checks if found]
+    }
+}
+
+priv fn Wheel.thickness(wheel: Wheel, radius: f64) -> f64 { wheel.flank_angle(radius) * radius }
+
+priv fn Wheel.action(wheel: Wheel, radius: f64) -> f64 {
+    if radius <= wheel.base { 0.0 } else { (radius * radius - wheel.base * wheel.base).sqrt() }
+}
+
+priv fn Wheel.contact_ratio(a: Wheel, b: Wheel, line: f64) -> f64 {
+    let start = (line - b.action(b.tip)).max(a.action(a.root))
+    let end = (line - b.action(b.root)).min(a.action(a.tip))
+    if end <= start { 0.0 } else { (end - start) / (a.tooth * a.base) }
+}
+
+priv fn Gear.cycles(gear: Gear, pose: Pose, bearing: f64) -> f64 {
+    gear.teeth.to_f64() * (pose.angle.plus(gear.phase).radians() - bearing) / std.f64.TAU
+}

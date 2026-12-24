@@ -1,0 +1,327 @@
+namespace rivet.cli
+
+@derive(cli.Command)
+pub struct Source {
+    @cli.Command(positional: true, help: "Model file (.riv), or - for standard input")
+    model: str
+}
+
+@derive(cli.Command)
+pub struct Given {
+    @cli.Command(positional: true, value_name: "NAME=VALUE", help: "Set a parameter or a motor of the model")
+    settings: Vec<rivet.Setting>
+}
+
+@derive(cli.Command)
+pub struct Target {
+    @cli.Command(positional: true, help: "File to write, or - for standard output")
+    output: str
+    @cli.Command(help: "Replace the file if it exists")
+    replace: bool
+}
+
+@derive(Copy, Eq, std.Enum)
+pub enum Format {
+    Stl
+    Obj
+    Step
+    Dxf
+    Svg
+}
+
+pub struct Named {
+    path: str
+    format: Format
+}
+
+impl cli.Value for Named {
+    fn kind() -> cli.Kind { .One }
+
+    fn read(move texts: Vec<str>) -> Named fails { cli.ValueError } {
+        let path = cli.internal.last(texts)
+        let extension = std.text.ascii_lower_str(std.path.extension(path) ?? "")
+        let format = Format.from_name(if extension == "stp" { "step" } else { extension }) ?? fail cli.ValueError { text: path, expected: "a file name that ends in .stl, .obj, .step, .dxf or .svg" }
+        Named { path, format }
+    }
+
+    fn choices() -> Vec<str> { [] }
+}
+
+@derive(cli.Command)
+pub struct Cutting {
+    @cli.Command(positional: true, help: "Direction of the plane")
+    axis: rivet.Axis
+    @cli.Command(positional: true, allow_hyphen_values: true, help: "Millimetres or an expression")
+    offset: str
+}
+
+@derive(cli.Command)
+pub struct Motion {
+    @cli.Command(positional: true)
+    motor: str
+    @cli.Command(positional: true, help: "Steps over the range of the motor, 1 to 720")
+    intervals: u64
+}
+
+@derive(cli.Command)
+pub struct Pair {
+    @cli.Command(positional: true)
+    first: str
+    @cli.Command(positional: true)
+    second: str
+    @cli.Command(positional: true, allow_hyphen_values: true, help: "Required gap: millimetres or an expression")
+    required: str
+}
+
+@derive(cli.Command, Copy)
+pub struct Stock {
+    @cli.Command(positional: true, help: "Width of the board in millimetres")
+    width: Length
+    @cli.Command(positional: true)
+    height: Length
+    @cli.Command(positional: true, help: "Distance between two pieces")
+    gap: Length
+    @cli.Command(positional: true, help: "Distance to the edge of the board")
+    margin: Length
+    @cli.Command(help: "Never turn a piece")
+    grain: bool
+    @cli.Command(value_name: "N", default: "1", help: "Cut everything N times")
+    sets: u64
+}
+
+@derive(cli.Command)
+@cli.Command(
+    name: "rivet",
+    version: "rivet 0.14.0",
+    about: "Model parts and assemblies in a text file, check that they fit, and export them",
+    after_help: "Lengths are millimetres on a grid of 0.001 mm. Append NAME=VALUE to change a parameter or move a motor.\nExit status: 0 fine, 2 refused, 3 file error, 4 the inspection found a problem.",
+)
+pub enum Command {
+    @cli.Command(help: "Build a model and describe it")
+    Check {
+        source: Source
+        given: Given
+    }
+    @cli.Command(help: "List the parts with their quantities")
+    Bom {
+        source: Source
+        given: Given
+    }
+    @cli.Command(help: "Weigh the assembly, with its center of mass and moment about Z")
+    Mass {
+        source: Source
+        @cli.Command(value_name: "NAME", help: "Weigh one part at its own origin")
+        part: Option<str>
+        given: Given
+    }
+    @cli.Command(help: "List where every instance stands")
+    Placements {
+        source: Source
+        given: Given
+    }
+    @cli.Command(help: "List the named frames of every instance")
+    Datums {
+        source: Source
+        given: Given
+    }
+    @cli.Command(help: "List the instances that touch or overlap")
+    Clash {
+        source: Source
+        given: Given
+    }
+    @cli.Command(help: "Measure the gap between two instances")
+    Gap {
+        source: Source
+        @cli.Command(positional: true)
+        first: str
+        @cli.Command(positional: true)
+        second: str
+        given: Given
+    }
+    @cli.Command(help: "List the material that a vertical plane cuts")
+    Section {
+        source: Source
+        cutting: Cutting
+        @cli.Command(value_name: "NAME", help: "Cut one part at its own origin")
+        part: Option<str>
+        given: Given
+    }
+    @cli.Command(help: "List the dimensions of every gear")
+    Gears {
+        source: Source
+        given: Given
+    }
+    @cli.Command(help: "Check how two gears mesh")
+    Mesh {
+        source: Source
+        @cli.Command(positional: true)
+        driver: str
+        @cli.Command(positional: true)
+        follower: str
+        given: Given
+    }
+    @cli.Command(help: "Check every coupled pair of gears")
+    Train {
+        source: Source
+        given: Given
+    }
+    @cli.Command(help: "Follow a datum while a motor runs")
+    Track {
+        source: Source
+        motion: Motion
+        @cli.Command(positional: true)
+        instance: str
+        @cli.Command(positional: true)
+        datum: str
+        given: Given
+    }
+    @cli.Command(help: "List every contact while a motor runs")
+    Sweep {
+        source: Source
+        motion: Motion
+        given: Given
+    }
+    @cli.Command(help: "List travel, margins and pressure angle of the linkages")
+    Stroke {
+        source: Source
+        motion: Motion
+        given: Given
+    }
+    @cli.Command(help: "Check the gap between two instances while a motor runs")
+    Gauge {
+        source: Source
+        motion: Motion
+        pair: Pair
+        given: Given
+    }
+    @cli.Command(help: "Lay out all parts on boards and list the pieces")
+    Nest {
+        source: Source
+        stock: Stock
+        given: Given
+    }
+    @cli.Command(help: "Write .stl, .obj, .step, .dxf or .svg, whichever the file name says")
+    Export {
+        source: Source
+        @cli.Command(positional: true, help: "File to write; its ending chooses the format")
+        output: Named
+        @cli.Command(value_name: "NAME", conflicts: "instance", help: "Take one part at its own origin")
+        part: Option<str>
+        @cli.Command(value_name: "NAME", help: "Take one placed instance")
+        instance: Option<str>
+        @cli.Command(help: "Write STL as text")
+        ascii: bool
+        @cli.Command(help: "Replace the file if it exists")
+        replace: bool
+        given: Given
+    }
+    @cli.Command(help: "Draw a part on an A4 sheet (.svg)")
+    Draw {
+        source: Source
+        target: Target
+        @cli.Command(value_name: "NAME", help: "Which part, if there are several")
+        part: Option<str>
+        given: Given
+    }
+    @cli.Command(help: "Draw an assembly and a section on an A4 sheet (.svg)")
+    Plate {
+        source: Source
+        target: Target
+        cutting: Cutting
+        given: Given
+    }
+    @cli.Command(help: "Plot the stroke of a slider on an A4 sheet (.svg)")
+    Diagram {
+        source: Source
+        target: Target
+        motion: Motion
+        @cli.Command(positional: true)
+        slider: str
+        given: Given
+    }
+    @cli.Command(help: "Write one nested board at full scale (.dxf or .svg)")
+    Sheet {
+        source: Source
+        @cli.Command(positional: true, help: "File to write; its ending chooses the format")
+        output: Named
+        @cli.Command(help: "Replace the file if it exists")
+        replace: bool
+        @cli.Command(positional: true, help: "Which board")
+        number: u64
+        stock: Stock
+        given: Given
+    }
+    @cli.Command(help: "Draw one nested board with its list of pieces on A4 (.svg)")
+    Map {
+        source: Source
+        target: Target
+        @cli.Command(positional: true, help: "Which board")
+        number: u64
+        stock: Stock
+        @cli.Command(value_name: "N", default: "1", help: "Page of the list")
+        page: u64
+        given: Given
+    }
+    @cli.Command(help: "Write the solved model as JSON")
+    Scene {
+        source: Source
+        target: Target
+        review: Review
+        given: Given
+    }
+    @cli.Command(help: "Write a page that shows, moves and changes the model in a browser")
+    View {
+        source: Source
+        target: Target
+        review: Review
+        given: Given
+    }
+    @cli.Command(help: "Measure an STL file and check that it is closed")
+    Inspect {
+        @cli.Command(positional: true, help: "STL file, text or binary")
+        mesh: str
+    }
+    @cli.Command(help: "Turn all triangles of an STL file outwards")
+    Orient {
+        @cli.Command(positional: true, help: "STL file, text or binary")
+        mesh: str
+        target: Target
+    }
+    @cli.Command(help: "Rebuild an editable model from an STL file of upright prisms")
+    Recover {
+        @cli.Command(positional: true, help: "STL file, text or binary")
+        mesh: str
+        target: Target
+    }
+    @cli.Command(help: "Measure a rectangular block")
+    Block {
+        @cli.Command(positional: true)
+        width: Length
+        @cli.Command(positional: true)
+        depth: Length
+        @cli.Command(positional: true)
+        height: Length
+    }
+}
+
+@derive(cli.Command)
+pub struct Review {
+    @cli.Command(value_name: "MOTOR:INTERVALS:INSTANCE:DATUM", help: "Add the path of a datum and all collisions on the way")
+    trail: Option<rivet.motion.Watch>
+    @cli.Command(value_name: "FIRST:SECOND:GAP", require: "trail", help: "Measure a gap along the trail")
+    gauge: Option<rivet.motion.Guard>
+}
+
+@derive(Copy)
+pub struct Length { um: i64 }
+
+impl cli.Value for Length {
+    fn kind() -> cli.Kind { .One }
+
+    fn read(move texts: Vec<str>) -> Length fails { cli.ValueError } {
+        let text = cli.internal.last(texts)
+        Length { um: rivet.parse_length(text) ?? fail cli.ValueError { text, expected: "millimetres up to 1000 with at most three decimals" } }
+    }
+
+    fn choices() -> Vec<str> { [] }
+}

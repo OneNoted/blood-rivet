@@ -1,0 +1,25 @@
+namespace rivet.obj
+
+pub fn part(part: rivet.Part) -> str {
+    let out: str = ""
+    push_object(mut out, part.name, part.mesh.vertices, part.mesh.triangles, 1)
+    out
+}
+
+pub fn assembly(model: rivet.Model, chosen: [rivet.InstanceId]) -> str {
+    let out: str = ""
+    let first: u64 = 1
+    for id in chosen {
+        let item = model.instance(id)
+        push_object(mut out, item.name, item.vertices, model.part(item.part).mesh.triangles, first)
+        first += item.vertices.len()
+    }
+    out
+}
+
+priv fn push_object(mut out: str, name: str, vertices: [rivet.Point], triangles: [rivet.Triangle], first: u64) {
+    out.push("o $name\n")
+    for p in vertices { out.push("v ${p.show()}\n") }
+    out.push("s off\n")
+    for t in triangles { out.push("f ${first + t.a} ${first + t.b} ${first + t.c}\n") }
+}

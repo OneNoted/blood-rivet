@@ -1,0 +1,83 @@
+namespace rivet.step
+
+@derive(Copy)
+priv struct Corner {
+    point: rivet.Point
+    location: Ref
+    vertex: Ref
+}
+
+priv struct Faces {
+    sides: Vec<Ref> = []
+    bottom: Vec<Ref> = []
+    top: Vec<Ref> = []
+}
+
+fn File.solid(mut file: File, part: rivet.Part) -> Ref {
+    let faces = Faces {}
+    for ring in 0..part.profile.rings() { file.walls(mut faces, part.profile.ring(ring), part.height, ring == 0) }
+    let base = file.point(rivet.ORIGIN)
+    let roof = file.point(rivet.Point { z: part.height })
+    faces.sides.push(file.plane(faces.bottom, base, rivet.Point { z: -1_000 }, RIGHT))
+    faces.sides.push(file.plane(faces.top, roof, UP, RIGHT))
+    let shell = file.add("CLOSED_SHELL('',${listed(faces.sides)})")
+    file.add("MANIFOLD_SOLID_BREP('${part.name}',$shell)")
+}
+
+priv fn File.walls(mut file: File, mut faces: Faces, ring: [rivet.Point], height: i64, outer: bool) {
+    let lower: Vec<Corner> = []
+    let upper: Vec<Corner> = []
+    let rises: Vec<Ref> = []
+    for p in ring {
+        let foot = file.corner(p)
+        let head = file.corner(rivet.Point { z: height, ..p })
+        rises.push(file.edge(foot, head))
+        lower.push(foot)
+        upper.push(head)
+    }
+    let count = ring.len()
+    let floor: Vec<Ref> = []
+    let ceiling: Vec<Ref> = []
+    for i in 0..count {
+        let j = (i + 1) % count
+        let low = file.edge(lower[i], lower[j])
+        let high = file.edge(upper[i], upper[j])
+        floor.push(low)
+        ceiling.push(file.directed(high, true))
+        let outline = [file.directed(low, true), file.directed(rises[j], true), file.directed(high, false), file.directed(rises[i], false)]
+        let bound = file.bound(outline, true)
+        let along = ring[j].minus(ring[i])
+        faces.sides.push(file.plane([bound], lower[i].location, rivet.xy(along.y, -along.x), along))
+    }
+    floor.reverse()
+    let reversed = [file.directed(edge, false) for edge in floor]
+    faces.bottom.push(file.bound(reversed, outer))
+    faces.top.push(file.bound(ceiling, outer))
+}
+
+priv fn File.corner(mut file: File, point: rivet.Point) -> Corner {
+    let location = file.point(point)
+    Corner { point, location, vertex: file.add("VERTEX_POINT('',$location)") }
+}
+
+priv fn File.edge(mut file: File, start: Corner, end: Corner) -> Ref {
+    let direction = file.direction(end.point.minus(start.point))
+    let vector = file.add("VECTOR('',$direction,1.)")
+    let line = file.add("LINE('',${start.location},$vector)")
+    file.add("EDGE_CURVE('',${start.vertex},${end.vertex},$line,.T.)")
+}
+
+priv fn File.directed(mut file: File, edge: Ref, forward: bool) -> Ref {
+    file.add("ORIENTED_EDGE('',*,*,$edge,${if forward { ".T." } else { ".F." }})")
+}
+
+priv fn File.bound(mut file: File, edges: [Ref], outer: bool) -> Ref {
+    let path = file.add("EDGE_LOOP('',${listed(edges)})")
+    file.add("${if outer { "FACE_OUTER_BOUND" } else { "FACE_BOUND" }}('',$path,.T.)")
+}
+
+priv fn File.plane(mut file: File, bounds: [Ref], at: Ref, up: rivet.Point, right: rivet.Point) -> Ref {
+    let frame = file.frame(at, up, right)
+    let plane = file.add("PLANE('',$frame)")
+    file.add("ADVANCED_FACE('',${listed(bounds)},$plane,.T.)")
+}

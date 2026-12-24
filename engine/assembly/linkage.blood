@@ -1,0 +1,55 @@
+namespace rivet
+
+const CLOSE_ENOUGH: f64 = 0.000001
+const PIN_TOLERANCE: f64 = 2.0
+
+@derive(Copy)
+pub struct Slide {
+    pub pose: Pose
+    pub travel: i64
+    pub residual: f64
+    pub pressure: f64
+    pub tangent: bool
+}
+
+@derive(Copy)
+pub struct Reach {
+    pub pose: Pose
+    pub residual: f64
+}
+
+pub fn Rail.slide(rail: Rail, guide: Pose, pin: Point, local: Pose) -> Slide fails { Error } {
+    let spin = guide.angle.spin()
+    let x = (pin.x - guide.origin.x).to_f64()
+    let y = (pin.y - guide.origin.y).to_f64()
+    let along = x * spin.cosine + y * spin.sine
+    let across = (y * spin.cosine - x * spin.sine).abs()
+    let reach = rail.reach.to_f64()
+    if across > reach + CLOSE_ENOUGH { fail .OutOfReach }
+    let tangent = (reach - across).abs() <= CLOSE_ENOUGH
+    let root = if tangent { 0.0 } else { (reach * reach - across * across).sqrt() }
+    let travel = rounded(if rail.branch is .Forward { along + root } else { along - root })
+    if travel < rail.low || travel > rail.high { fail .PastStop { travel, low: rail.low, high: rail.high } }
+    let origin = guide.apply(xy(travel, 0))
+    Slide {
+        pose: Pose { origin, angle: guide.angle }.meeting(local)
+        travel
+        residual: (origin.minus(pin).plan_length() - reach).abs()
+        pressure: across.atan2(root) * 180.0 / std.f64.PI
+        tangent
+    }
+}
+
+pub fn stretch(first: Point, last: Point, from: Point, to: Point) -> Reach fails { Error } {
+    let bar = last.minus(first)
+    let gap = to.minus(from)
+    if bar.z != gap.z { fail .PinHeights }
+    let length = bar.plan_length()
+    let distance = gap.plan_length()
+    if length == 0.0 || distance == 0.0 { fail .PinsCoincide }
+    if (length - distance).abs() > PIN_TOLERANCE { fail .PinSpacing { distance, length } }
+    let sine = turn(ORIGIN, bar, gap).to_f64()
+    let angle = Angle { millidegrees: rounded(sine.atan2(bar.plan_dot(gap).to_f64()) * 180_000.0 / std.f64.PI) }
+    let pose = Pose { origin: from.minus(angle.spin().turned(first)), angle }
+    Reach { pose, residual: pose.apply(last).minus(to).plan_length() }
+}

@@ -1,0 +1,169 @@
+namespace rivet
+
+const FARTHEST_SQUARED: i64 = 8 * LIMIT * LIMIT + 1
+
+@derive(Copy, Eq, std.Json)
+pub struct Spot {
+    pub x: f64 = 0.0
+    pub y: f64 = 0.0
+    pub z: f64 = 0.0
+}
+
+@derive(std.Json)
+pub struct Clearance {
+    pub first: Spot
+    pub second: Spot
+    pub plan: f64
+    pub axial: i64
+    pub gap: f64
+    pub contact: Contact
+    pub short: bool
+}
+
+pub fn Model.clearance(model: Model, first: InstanceId, second: InstanceId, minimum: i64) -> Clearance fails { Error } {
+    let a = model.footprint(first)
+    let b = model.footprint(second)
+    let depth = a.bounds.shared_height(b.bounds)
+    let axial = std.num.max(0, -depth)
+    let contact = a.contact(b, std.num.max(depth, 0))
+    let search = Search { needed: minimum * minimum - axial * axial }
+    if contact is .Apart {
+        search.squared = FARTHEST_SQUARED.to_f64()
+        search.project(model, first, second, false)
+        search.project(model, second, first, true)
+    } else {
+        search.first = a.shared_spot(b) ?? fail .NoSharedPoint
+        search.second = search.first
+        search.short = search.needed > 0 || contact is .Overlap
+    }
+    let (z, other): (i64, i64) = if depth >= 0 {
+        let top = std.num.min(a.bounds.high.z, b.bounds.high.z)
+        (top, top)
+    } else if a.bounds.high.z < b.bounds.low.z {
+        (a.bounds.high.z, b.bounds.low.z)
+    } else {
+        (a.bounds.low.z, b.bounds.high.z)
+    }
+    Clearance {
+        first: Spot { z: z.to_f64(), ..search.first }
+        second: Spot { z: other.to_f64(), ..search.second }
+        plan: search.squared.sqrt()
+        axial
+        gap: (search.squared + (axial * axial).to_f64()).sqrt()
+        contact: if depth >= 0 { contact } else { .Apart }
+        short: search.short
+    }
+}
+
+priv struct Search {
+    needed: i64
+    squared: f64 = 0.0
+    first: Spot = Spot {}
+    second: Spot = Spot {}
+    short: bool = false
+}
+
+priv fn spot(p: Point) -> Spot { Spot { x: p.x.to_f64(), y: p.y.to_f64() } }
+
+priv fn part_way(a: Point, b: Point, numerator: i64, denominator: i64) -> Spot {
+    let t = numerator.to_f64() / denominator.to_f64()
+    Spot { x: a.x.to_f64() + (b.x - a.x).to_f64() * t, y: a.y.to_f64() + (b.y - a.y).to_f64() * t }
+}
+
+priv fn Footprint.shared_spot(a: Footprint, b: Footprint) -> Option<Spot> {
+    for p in a.patches {
+        if p.bounds.beside(b.bounds) { continue }
+        for q in b.patches {
+            if p.bounds.beside(q.bounds) { continue }
+            let shared = p.shared_spot(q)
+            if shared.is_some() { return shared }
+        }
+    }
+    .None
+}
+
+priv fn Patch.contains(patch: Patch, p: Point) -> bool { in_triangle(patch.corners[0], patch.corners[1], patch.corners[2], p) }
+
+priv fn Patch.shared_spot(a: Patch, b: Patch) -> Option<Spot> {
+    for p in a.corners { if b.contains(p) { return .Some(spot(p)) } }
+    for p in b.corners { if a.contains(p) { return .Some(spot(p)) } }
+    for i in 0..3 {
+        let from = a.corners[i]
+        let to = a.corners[(i + 1) % 3]
+        for j in 0..3 {
+            let c = b.corners[j]
+            let d = b.corners[(j + 1) % 3]
+            let f = turn(c, d, from)
+            let g = turn(c, d, to)
+            if edges_meet(from, to, c, d) && f != g { return .Some(part_way(from, to, f, f - g)) }
+        }
+    }
+    .None
+}
+
+priv fn Search.consider(mut search: Search, p: Point, a: Point, b: Point, reversed: bool) {
+    let edge = b.minus(a)
+    let length = edge.plan_square()
+    let along = p.minus(a).plan_dot(edge)
+    let squared = 0.0
+    let foot = Spot {}
+    if along <= 0 || along >= length {
+        let end = if along <= 0 { a } else { b }
+        let distance = p.minus(end).plan_square()
+        if distance < search.needed { search.short = true }
+        squared = distance.to_f64()
+        foot = spot(end)
+    } else {
+        let area = turn(a, b, p).abs()
+        if search.needed > 0 && smaller_product(area, area, search.needed, length) { search.short = true }
+        squared = area.to_f64() * area.to_f64() / length.to_f64()
+        foot = part_way(a, b, along, length)
+    }
+    if squared >= search.squared { return }
+    search.squared = squared
+    search.first = if reversed { foot } else { spot(p) }
+    search.second = if reversed { spot(p) } else { foot }
+}
+
+priv fn smaller_product(a: i64, b: i64, c: i64, d: i64) -> bool {
+    let left = a.to_u64().mul_wide(b.to_u64())
+    let right = c.to_u64().mul_wide(d.to_u64())
+    left.hi < right.hi || (left.hi == right.hi && left.lo < right.lo)
+}
+
+priv fn Search.project(mut search: Search, model: Model, from: InstanceId, onto: InstanceId, reversed: bool) {
+    let shape = model.part_of(from).profile
+    let points = model.instance(from).vertices.view_of()[..shape.corners.len()]
+    let target = model.part_of(onto).profile
+    let boundary = model.instance(onto).vertices.view_of()[..target.corners.len()]
+    let bounds = Bounds.of(points)
+    let size = bounds.size()
+    let upright = size.y > size.x
+    let coordinates = [if upright { p.y } else { p.x } for p in points]
+    let lineup = Lineup.new(coordinates)
+    let middle = Bounds.of(boundary).middle()
+    let seed = points[0]
+    for p in points { if p.minus(middle).plan_square() < seed.minus(middle).plan_square() { seed = p } }
+    for near in [false, true] {
+        for ring in 0..target.rings() {
+            let a = boundary[target.starts[ring + 1] - 1]
+            for b in boundary[target.starts[ring]..target.starts[ring + 1]] {
+                if near { search.sweep(points, lineup, upright, bounds, a, b, reversed) } else { search.consider(seed, a, b, reversed) }
+                a = b
+            }
+        }
+    }
+}
+
+priv fn Search.sweep(mut search: Search, points: [Point], lineup: Lineup, upright: bool, bounds: Bounds, a: Point, b: Point, reversed: bool) {
+    let radius = rounded(search.squared.sqrt()) + 1
+    let edge = Bounds.of([a, b])
+    let near = Bounds { low: edge.low.minus(xy(radius, radius)), high: edge.high.plus(xy(radius, radius)) }
+    if near.beside(bounds) { return }
+    let places = if upright { lineup.between(near.low.y, near.high.y) } else { lineup.between(near.low.x, near.high.x) }
+    for place in places {
+        let p = points[place.index]
+        if p.x < near.low.x || p.x > near.high.x || p.y < near.low.y || p.y > near.high.y { continue }
+        search.consider(p, a, b, reversed)
+    }
+}

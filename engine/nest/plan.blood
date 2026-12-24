@@ -1,0 +1,74 @@
+namespace rivet.nest
+
+pub const MAX_PIECES: u64 = 256
+
+@derive(Copy)
+pub struct Piece {
+    pub part: rivet.PartId
+    pub copy: u64
+    pub blank: Blank
+    pub slot: Slot
+}
+
+pub fn Piece.size(piece: Piece) -> Blank { piece.blank.laid(piece.slot.turned) }
+
+pub struct Sheet {
+    pub pieces: Vec<Piece> = []
+    pub twice_area: i64 = 0
+}
+
+pub fn Sheet.used_percent(sheet: Sheet, board: Board) -> str {
+    rivet.fixed(rivet.quotient(sheet.twice_area * 5_000, board.width * board.height), 2)
+}
+
+pub fn plan(model: rivet.Model, board: Board, sets: u64) -> Vec<Sheet> fails { rivet.Error } {
+    let waiting = [rivet.PartId { index } for index in 0..model.parts.len() if model.quantity(rivet.PartId { index }) > 0]
+    let total: u64 = 0
+    for id in waiting { total += model.quantity(id) }
+    if sets == 0 || sets > MAX_PIECES || total * sets > MAX_PIECES { fail .PieceCount }
+    let sheets: Vec<Sheet> = []
+    while !waiting.is_empty() {
+        let first = model.part(waiting[0])
+        let stock = [id for id in waiting if model.part(id).same_stock(first)]
+        waiting.retain { id => !stock.contains(id) }
+        lay_out(mut sheets, model, board, stock, sets)?
+    }
+    sheets
+}
+
+priv fn rivet.Part.same_stock(a: rivet.Part, b: rivet.Part) -> bool { a.material == b.material && a.height == b.height }
+
+priv fn lay_out(mut sheets: Vec<Sheet>, model: rivet.Model, board: Board, stock: [rivet.PartId], sets: u64) fails { rivet.Error } {
+    let cuts: Vec<(rivet.PartId, u64, Blank)> = []
+    for id in stock {
+        let size = rivet.Bounds.of(model.part(id).profile.corners).size()
+        for copy in 1..=model.quantity(id) * sets { cuts.push((id, copy, Blank { width: size.x, height: size.y })) }
+    }
+    cuts.sort_by { a, b => b.2.area().cmp(a.2.area()) }
+    let blanks = [cut.2 for cut in cuts]
+    let slots = pack(board, blanks)?
+    let base = sheets.len()
+    for i in 0..cuts.len() {
+        let (part, copy, blank) = cuts[i]
+        let number = base + slots[i].sheet
+        if number == sheets.len() { sheets.push(Sheet {}) }
+        sheets[number].pieces.push(Piece { part, copy, blank, slot: slots[i] })
+        sheets[number].twice_area += model.part(part).profile.twice_area
+    }
+}
+
+pub fn Piece.profile(piece: Piece, part: rivet.Part) -> rivet.Profile {
+    let low = rivet.Bounds.of(part.profile.corners).low
+    let shape = part.profile.clone()
+    for corner in mut shape.corners {
+        let from = corner.minus(low)
+        let at = if piece.slot.turned { rivet.xy(piece.blank.height - from.y, from.x) } else { from }
+        corner = at.plus(rivet.xy(piece.slot.x, piece.slot.y))
+    }
+    shape
+}
+
+pub fn numbered(sheets: Vec<Sheet>, number: u64) -> view Sheet fails { rivet.Error } {
+    if number == 0 || number > sheets.len() { fail .NoSuchSheet { sheets: sheets.len() } }
+    sheets[number - 1]
+}

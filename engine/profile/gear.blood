@@ -1,0 +1,87 @@
+namespace rivet
+
+const PRESSURE_ANGLE: f64 = std.f64.PI / 9.0
+
+@derive(Copy, Eq)
+pub struct Gear {
+    pub center: Point
+    pub module: i64
+    pub teeth: u64
+    pub thinning: i64
+    pub segments: u64
+    pub phase: Angle
+}
+
+@derive(Copy)
+pub struct Wheel {
+    pub root: f64
+    pub base: f64
+    pub pitch: f64
+    pub tip: f64
+    pub half_base: f64
+    pub tooth: f64
+}
+
+pub fn Gear.wheel(gear: Gear) -> Wheel {
+    let teeth = gear.teeth.to_f64()
+    let module = gear.module.to_f64()
+    let pitch = module * teeth * 0.5
+    let half = (std.f64.HALF_PI - gear.thinning.to_f64() / module) / teeth
+    Wheel {
+        root: pitch - 1.25 * module
+        base: pitch * PRESSURE_ANGLE.cos()
+        pitch
+        tip: pitch + module
+        half_base: half + PRESSURE_ANGLE.tan() - PRESSURE_ANGLE
+        tooth: std.f64.TAU / teeth
+    }
+}
+
+pub fn Wheel.flank_angle(wheel: Wheel, radius: f64) -> f64 {
+    if radius <= wheel.base { return wheel.half_base }
+    let ratio = radius / wheel.base
+    let roll = (ratio * ratio - 1.0).sqrt()
+    wheel.half_base - (roll - roll.atan())
+}
+
+pub fn Gear.outline(gear: Gear) -> Vec<Point> fails { Error } {
+    if gear.module <= 0 || gear.thinning < 0 { fail .GearSize }
+    if gear.teeth < 18 { fail .ToothCount }
+    if gear.segments < 2 || gear.segments > 16 { fail .FlankSegments }
+    let wheel = gear.wheel()
+    if wheel.tip > LIMIT.to_f64() { fail .GearTooLarge }
+    let flank = wheel.flank(gear.segments)
+    let count = flank.len()
+    if flank[count - 1].1 <= 0.0 { fail .PointedTeeth }
+    if flank[0].1 >= wheel.tooth / 2.0 { fail .RootsMeet }
+    let corners = gear.teeth * (2 * count + 2)
+    if corners > MAX_CORNERS { fail .GearCorners { corners } }
+    let ring: Vec<Point> = Vec.with_capacity(corners)
+    for i in 0..gear.teeth {
+        let middle = gear.phase.radians() + wheel.tooth * i.to_f64()
+        for (radius, angle) in flank { ring.push(polar(gear.center, radius, middle - angle)) }
+        ring.push(polar(gear.center, wheel.tip, middle))
+        for j in 0..count {
+            let (radius, angle) = flank[count - 1 - j]
+            ring.push(polar(gear.center, radius, middle + angle))
+        }
+        ring.push(polar(gear.center, wheel.root, middle + wheel.tooth / 2.0))
+    }
+    ring
+}
+
+priv fn Wheel.flank(wheel: Wheel, segments: u64) -> Vec<(f64, f64)> requires segments >= 2 {
+    let knots: Vec<(f64, f64)> = []
+    if wheel.root < wheel.base { knots.push((wheel.root, wheel.half_base)) }
+    let start = wheel.root.max(wheel.base)
+    let middle = segments / 2
+    for i in 0..segments + 1 {
+        let radius = if i < middle {
+            start + (wheel.pitch - start) * i.to_f64() / middle.to_f64()
+        } else {
+            wheel.pitch + (wheel.tip - wheel.pitch) * (i - middle).to_f64() / (segments - middle).to_f64()
+        }
+        knots.push((radius, wheel.flank_angle(radius)))
+    }
+    knots
+}

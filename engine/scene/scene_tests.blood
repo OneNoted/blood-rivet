@@ -1,0 +1,38 @@
+namespace rivet.scene
+
+test "a scene holds each mesh once and reads back" {
+    let model = rivet.built(rivet.CHAIN, ["time=60"])?
+    let scene = build(model, .None)?
+    assert scene.parts.len() == 1 && scene.instances.len() == 3 && scene.motors[0].value == 60_000
+    assert scene.instances[0].place.pose == rivet.Pose { origin: rivet.Point { x: 10_000, y: 5_000, z: 1_000 }, angle: rivet.Angle { millidegrees: 150_000 } }
+    let text = std.json.encode(scene)
+    let back: Scene = std.json.decode(text)?
+    assert std.json.encode(back) == text && !text.contains("trail")
+    assert text.contains("\"joint\":{\"kind\":\"mate\",\"local\":1,\"to\":{\"instance\":0,\"datum\":2},\"twist\":-15000},\"drive\":{\"motor\":0,\"numerator\":-3,\"denominator\":2}")
+}
+
+test "a single part stands at the origin, and a library needs placements" {
+    let scene = build(rivet.built("require 1 > 0 </script>private\n${rivet.PEG}", [])?, .None)?
+    let text = std.json.encode(scene)
+    assert scene.instances[0].line.is_none() && scene.parts[0].rings == [0, 3] && scene.parts[0].vertices[1] == rivet.xy(3_000, 0)
+    assert !text.contains("private") && !text.contains("<")
+    assert (try build(rivet.built(rivet.PAIR, [])?, .None)) is .Err(.NothingPlaced)
+}
+
+test "sliders and spans tell their travel" {
+    let scene = build(rivet.built(rivet.LINKAGE, [])?, .None)?
+    assert scene.instances[2].place.travel == .Some(4_000) && scene.instances[3].place.travel.is_none() && scene.instances[3].place.residual == .Some(0.0)
+    assert std.json.encode(scene).contains("{\"kind\":\"slider\",\"local\":0,\"guide\":{\"instance\":0,\"datum\":1},\"pin\":{\"instance\":1,\"datum\":2},\"rail\":{\"reach\":5000,\"low\":2000,\"high\":8000,\"branch\":\"forward\"}}")
+}
+
+test "a trail lists samples, collisions and readings" {
+    let model = rivet.built(rivet.SWINGING_BAR, ["alpha=10"])?
+    let watch = rivet.motion.Watch { motor: "alpha", intervals: 2, instance: "arm", datum: "end" }
+    let trail = rivet.motion.follow(model, watch, .Some(rivet.motion.Guard { first: "arm", second: "stop", gap: "0.5" }))?
+    let found = build(model, .Some(trail))?.trail.get()?
+    assert [(s.frame.input, s.pose.origin.x, s.pose.origin.y) for s in found.samples] == [(0, 10_000, 0), (90_000, 0, 10_000), (180_000, -10_000, 0)]
+    assert found.bounds == rivet.Bounds { low: rivet.xy(-10_000, -1_000), high: rivet.Point { x: 10_000, y: 10_000, z: 2_000 } }
+    assert found.affected == 1 && found.collisions[0].depth == 2_000
+    let gauge = found.gauge.get()?
+    assert (gauge.readings[1].contact is .Overlap) && gauge.failures == 1
+}

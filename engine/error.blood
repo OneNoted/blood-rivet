@@ -1,0 +1,350 @@
+namespace rivet
+
+pub enum Arithmetic {
+    TooLong
+    TooDeep
+    Unclosed
+    Missing
+    Trailing
+    UnknownName(str)
+    BadNumber(str)
+    DivisionByZero
+    OffGrid
+    TooLarge
+}
+
+fn Arithmetic.message(problem: Arithmetic) -> str {
+    match problem {
+        .TooLong => "an expression has at most $LONGEST_EXPRESSION bytes",
+        .TooDeep => "parentheses and signs nest more than $DEEPEST_EXPRESSION deep",
+        .Unclosed => "expected a closing parenthesis",
+        .Missing => "expected a number or a name",
+        .Trailing => "unexpected input",
+        .UnknownName(name) => "unknown name $name",
+        .BadNumber(text) => "$text is not a number up to 1000 with at most three decimals",
+        .DivisionByZero => "division by zero",
+        .OffGrid => "the result falls between two steps of the 0.001 grid",
+        .TooLarge => "the result is beyond 1000",
+    }
+}
+
+pub enum Error {
+    InFile { path: str, error: Error }
+    AtLine { line: u64, error: Error }
+    InPart { part: str, error: Error }
+    InHole { hole: u64, error: Error }
+    InInstance { instance: str, error: Error }
+    InShell { shell: u64, error: Error }
+    InFacet { facet: u64, error: Error }
+    AtFrame { frame: u64, input: i64, unit: Unit, error: Error }
+
+    NotText
+    UnknownStatement { word: str }
+    Form { statement: Statement }
+    TooLate { statement: Statement }
+    InsidePart { statement: Statement, part: str }
+    OutsidePart { statement: Statement }
+    Unknown { kind: Kind, name: str }
+    Duplicate { kind: Kind, name: str }
+    BadName { word: str }
+    Expression { text: str, at: u64, problem: Arithmetic }
+    NotWhole { text: str }
+    UnknownRelation { word: str }
+    Requirement { message: str, left: i64, relation: Relation, right: i64 }
+    SettingTwice { name: str }
+    UnfinishedPart { part: str }
+    NoParts
+    SecondDesign
+    SecondMaterial
+    BadDensity
+    BadColor { word: str }
+    TooManyDatums
+
+    SecondOutline
+    OutlineFirst
+    UnfinishedHole
+    ProfileClosed
+    BadRadius
+    FacetCount
+    ArcFacets
+    SlotWithoutLength
+    PatternCount
+    BandRadii
+    WindowWidth
+    NoSegments
+    TicksMeet
+    GearSize
+    ToothCount
+    FlankSegments
+    GearTooLarge
+    PointedTeeth
+    RootsMeet
+    GearCorners { corners: u64 }
+
+    CornerCount
+    TooManyCorners
+    OutsideWorkArea
+    RepeatedCorner { corner: u64 }
+    FlatCorner { corner: u64 }
+    EdgesMeet { first: u64, second: u64 }
+    HoleOutside { hole: u64 }
+    HolesTouch { first: u64, second: u64 }
+    NoArea
+    CannotTriangulate
+    BadHeight
+    BadBlock
+
+    EmptyMesh
+    MissingVertex
+    FlatTriangle
+    RepeatedEdge { vertex: u64 }
+    UnusedVertex { vertex: u64 }
+    OpenEdge { vertex: u64 }
+    SplitVertex { vertex: u64 }
+    OpenMesh
+    CrowdedEdge
+    OneSided
+    NoVolume
+
+    ChoosePart { names: str }
+    NothingPlaced
+    AssemblyTooLarge
+    SameInstance
+    RotationCollapses
+    UnknownBranch { word: str }
+    BadRail
+    OutOfReach
+    PastStop { travel: i64, low: i64, high: i64 }
+    PinHeights
+    PinsCoincide
+    PinSpacing { distance: f64, length: f64 }
+    NotASlider { name: str }
+    NotASpan { name: str }
+    NoSharedPoint
+
+    TooManyMotors
+    UnknownUnit { word: str }
+    BadMotorRange { name: str }
+    MotorOutOfRange { name: str, low: i64, high: i64, unit: Unit }
+    UnusedMotor { name: str }
+    BadRatio
+    SecondDrive { name: str }
+    DrivenLinkage { name: str }
+    UnpoweredDriver { name: str }
+    NotAGear { part: str }
+    DifferentModules
+    RatioTooFine
+    MovingCenters
+    GearsTooClose
+
+    IntervalCount
+    TooManyIntervals
+    TooManyRows
+    NoLinkage
+    NoCouplings
+    NegativeGap
+    NoMaterial { part: str }
+    PlaneMisses
+    ViewTooThin
+    TooManyOnPlate
+    NameTooLong { name: str, limit: u64 }
+
+    BadBoard
+    BlankTooLarge { width: i64, height: i64 }
+    PieceCount
+    NotFlat
+    NoSuchSheet { sheets: u64 }
+    NoSuchPage { pages: u64 }
+
+    NotStl
+    StlSize
+    StlEnds
+    StlRecord { expected: str }
+    TooManyTriangles
+    BadNormal
+    TooManyShells
+    NotAPrism { why: PrismFault }
+    RecoveryDiffers
+}
+
+@derive(Copy, Eq)
+pub enum PrismFault {
+    Levels
+    Walls
+    Outlines
+    Caps
+}
+
+pub fn Error.line(e: Error) -> Option<u64> {
+    match e {
+        .AtLine { line, .. } => .Some(line),
+        .InFile { error, .. } | .AtFrame { error, .. } => error.line(),
+        _ => .None,
+    }
+}
+
+pub fn Error.instance(e: Error) -> Option<str> {
+    match e {
+        .InInstance { instance, .. } => .Some(instance.clone()),
+        .InFile { error, .. } | .AtLine { error, .. } | .AtFrame { error, .. } => error.instance(),
+        _ => .None,
+    }
+}
+
+pub fn Error.message(e: Error) -> str {
+    match e {
+        .InFile { path, error } => "$path: ${error.message()}",
+        .AtLine { line, error } => "line $line: ${error.message()}",
+        .InPart { part, error } => "$part: ${error.message()}",
+        .InHole { hole, error } => "hole $hole: ${error.message()}",
+        .InInstance { instance, error } => "$instance: ${error.message()}",
+        .InShell { shell, error } => "shell $shell: ${error.message()}",
+        .InFacet { facet, error } => "facet $facet: ${error.message()}",
+        .AtFrame { frame, input, unit, error } => "frame $frame at ${mm(input)} ${unit.input_name()}: ${error.message()}",
+
+        .NotText => "not UTF-8 text",
+        .UnknownStatement { word } => "unknown statement $word",
+        .Form { statement } => "expected ${statement.form()}",
+        .TooLate { statement } => "${statement.name()} ${statement.stage().deadline()}",
+        .InsidePart { statement, part } => "${statement.name()} cannot stand inside $part: finish the part with extrude first",
+        .OutsidePart { statement } => "${statement.name()} belongs between part and extrude",
+        .Unknown { kind, name } => "unknown ${kind.name()} $name",
+        .Duplicate { kind, name } => "duplicate ${kind.name()} $name",
+        .BadName { word } => "$word is not a name: use a letter, then letters, digits or underscores",
+        .Expression { text, at, problem } => "$text: at byte $at: ${problem.message()}",
+        .NotWhole { text } => "$text: expected a whole number",
+        .UnknownRelation { word } => "$word is not one of < <= == != >= >",
+        .Requirement { message, left, relation, right } => "$message (${mm(left)} ${relation.name()} ${mm(right)})",
+        .SettingTwice { name } => "$name is set twice",
+        .UnfinishedPart { part } => "$part has no extrude",
+        .NoParts => "the model has no part",
+        .SecondDesign => "the design has a name already",
+        .SecondMaterial => "the part has a material already",
+        .BadDensity => "a density must be positive",
+        .BadColor { word } => "$word is not a color of six hexadecimal digits",
+        .TooManyDatums => "a part has at most ${MAX_DATUMS - 1} datums",
+
+        .SecondOutline => "the part has an outline already",
+        .OutlineFirst => "complete the outline before cutting holes",
+        .UnfinishedHole => "the previous hole needs three points",
+        .ProfileClosed => "the profile is closed: start a new one with hole",
+        .BadRadius => "a radius must be positive and at most 1000 mm",
+        .FacetCount => "a circle has 3 to 256 facets",
+        .ArcFacets => "a capsule has an even number of 4 to 254 facets",
+        .SlotWithoutLength => "the two ends of the capsule coincide",
+        .PatternCount => "a pattern repeats at least twice",
+        .BandRadii => "the inner radius must be positive and smaller than the outer one",
+        .WindowWidth => "windows need a positive width and a web between them",
+        .NoSegments => "an arc needs at least one segment",
+        .TicksMeet => "neighbouring ticks need a positive radius and room at their inner ends",
+        .GearSize => "a gear needs a positive module and no negative thinning",
+        .ToothCount => "a gear has at least 18 teeth",
+        .FlankSegments => "a flank has 2 to 16 segments",
+        .GearTooLarge => "the gear is larger than the work area",
+        .PointedTeeth => "thinning removes the tips of the teeth",
+        .RootsMeet => "the flanks of neighbouring teeth meet at the root",
+        .GearCorners { corners } => "the gear needs $corners corners of at most $MAX_CORNERS: use fewer segments",
+
+        .CornerCount => "a profile has 3 to $MAX_CORNERS corners",
+        .TooManyCorners => "a part has at most $MAX_CORNERS corners in all its profiles",
+        .OutsideWorkArea => "a point lies outside the work area of 1000 mm to each side",
+        .RepeatedCorner { corner } => "corner $corner repeats at the next one",
+        .FlatCorner { corner } => "corner $corner is collinear with its neighbours",
+        .EdgesMeet { first, second } => "edges $first and $second meet",
+        .HoleOutside { hole } => "hole $hole must lie strictly inside the outline",
+        .HolesTouch { first, second } => "holes $first and $second touch, overlap or nest",
+        .NoArea => "the holes leave no area",
+        .CannotTriangulate => "the profile cannot be triangulated on the micron grid",
+        .BadHeight => "an extrusion is 0.001 to 1000 mm high",
+        .BadBlock => "stock measures 0.001 to 1000 mm on each side",
+
+        .EmptyMesh => "the mesh is empty",
+        .MissingVertex => "a triangle names a missing vertex",
+        .FlatTriangle => "a triangle collapses on the micron grid",
+        .RepeatedEdge { vertex } => "repeated directed edge at vertex $vertex",
+        .UnusedVertex { vertex } => "unused vertex $vertex",
+        .OpenEdge { vertex } => "open edge at vertex $vertex",
+        .SplitVertex { vertex } => "disconnected fan at vertex $vertex",
+        .OpenMesh => "the mesh has an open edge",
+        .CrowdedEdge => "more than two faces share an edge",
+        .OneSided => "a shell has only one side",
+        .NoVolume => "a closed shell has no volume",
+
+        .ChoosePart { names } => "choose one part with --part: $names",
+        .NothingPlaced => "the model places no instance",
+        .AssemblyTooLarge => "an assembly has at most $MAX_INSTANCES instances and $MAX_TRIANGLES triangles",
+        .SameInstance => "name two different instances",
+        .RotationCollapses => "this rotation collapses a triangle on the micron grid",
+        .UnknownBranch { word } => "$word is neither forward nor backward",
+        .BadRail => "a rail needs a positive reach and stops in order",
+        .OutOfReach => "the pin is out of reach of the rail",
+        .PastStop { travel, low, high } => "travel ${mm(travel)} mm exceeds the stops ${mm(low)}..${mm(high)}",
+        .PinHeights => "the pins of the bar are at different heights than its targets",
+        .PinsCoincide => "the pins coincide",
+        .PinSpacing { distance, length } => "the pins are ${six_places(distance / 1_000.0)} mm apart and the bar is ${six_places(length / 1_000.0)} mm long",
+        .NotASlider { name } => "$name is not a slider",
+        .NotASpan { name } => "$name is not a span",
+        .NoSharedPoint => "the contact has no common point on the micron grid",
+
+        .TooManyMotors => "an assembly has at most $MAX_MOTORS motors",
+        .UnknownUnit { word } => "$word is not a unit: use deg, s or min",
+        .BadMotorRange { name } => "motor $name needs low < high and a value between them",
+        .MotorOutOfRange { name, low, high, unit } => "motor $name is out of its range ${mm(low)} to ${mm(high)} ${unit.input_name()}",
+        .UnusedMotor { name } => "motor $name drives nothing",
+        .BadRatio => "a ratio needs whole numbers, neither zero, the second one positive",
+        .SecondDrive { name } => "$name has a drive already",
+        .DrivenLinkage { name } => "$name follows its linkage and cannot be driven",
+        .UnpoweredDriver { name } => "$name needs a drive on its shaft before it can drive another gear",
+        .NotAGear { part } => "$part is not a gear",
+        .DifferentModules => "the gears have different modules",
+        .RatioTooFine => "the reduced ratio has terms beyond $LARGEST_TERM",
+        .MovingCenters => "coupled gears need fixed centers and one motor for each shaft",
+        .GearsTooClose => "the centers are closer than the base circles of the gears",
+
+        .IntervalCount => "a motion has 1 to 720 intervals",
+        .TooManyIntervals => "the range of the motor has fewer steps than intervals",
+        .TooManyRows => "the result has more than 50000 rows",
+        .NoLinkage => "the model has no slider or span",
+        .NoCouplings => "the model couples no gears",
+        .NegativeGap => "a required gap cannot be negative",
+        .NoMaterial { part } => "$part has no material",
+        .PlaneMisses => "the plane misses the assembly",
+        .ViewTooThin => "a view would be thinner than the lines of the drawing",
+        .TooManyOnPlate => "a plate shows at most 12 instances",
+        .NameTooLong { name, limit } => "$name has more than the $limit letters that fit this sheet",
+
+        .BadBoard => "a board needs a usable area, and a gap and margin of at least zero",
+        .BlankTooLarge { width, height } => "a blank of ${mm(width)} x ${mm(height)} mm is too large for the board",
+        .PieceCount => "a run cuts 1 to 256 pieces",
+        .NotFlat => "a board is written as .dxf or .svg",
+        .NoSuchSheet { sheets } => "the layout has $sheets ${if sheets == 1 { "sheet" } else { "sheets" }}",
+        .NoSuchPage { pages } => "the list has $pages ${if pages == 1 { "page" } else { "pages" }}",
+
+        .NotStl => "this is not an STL file",
+        .StlSize => "the size of this binary STL file differs from its facet count",
+        .StlEnds => "the file ends inside a solid",
+        .StlRecord { expected } => "expected $expected",
+        .TooManyTriangles => "the mesh has more than $MAX_TRIANGLES triangles",
+        .BadNormal => "a normal is out of range",
+        .TooManyShells => "the mesh has more than 128 shells",
+        .NotAPrism { why } => why.message(),
+        .RecoveryDiffers => "the recovered model differs from the mesh",
+    }
+}
+
+priv fn Stage.deadline(stage: Stage) -> str {
+    match stage {
+        .Header => "belongs before the first part",
+        .Parts => "belongs before the first placement",
+        _ => "belongs before the first motor",
+    }
+}
+
+priv fn PrismFault.message(why: PrismFault) -> str {
+    match why {
+        .Levels => "expected a prism with exactly two levels in Z",
+        .Walls => "expected closed vertical side walls",
+        .Outlines => "expected one outline",
+        .Caps => "the caps differ from the outline",
+    }
+}

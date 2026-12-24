@@ -1,0 +1,68 @@
+namespace rivet.motion
+
+const MAX_ROWS: u64 = 50_000
+
+pub struct Contacts {
+    pub frame: Frame
+    pub hits: Vec<rivet.Hit>
+}
+
+pub fn sweep(model: rivet.Model, travel: Travel) -> Vec<Contacts> fails { rivet.Error } {
+    let posed = model.clone()
+    let rows: u64 = 0
+    let found: Vec<Contacts> = []
+    for frame in travel.frames(model)? {
+        travel.pose(mut posed, frame)?
+        let hits = posed.contacts()
+        rows += hits.len()
+        if rows > MAX_ROWS { fail .TooManyRows }
+        found.push(Contacts { frame, hits })
+    }
+    found
+}
+
+@derive(Copy, std.Json)
+pub struct Sample {
+    pub frame: Frame
+    pub pose: rivet.Pose
+}
+
+pub fn track(model: rivet.Model, travel: Travel, socket: rivet.Socket) -> Vec<Sample> fails { rivet.Error } {
+    let posed = model.clone()
+    let samples: Vec<Sample> = []
+    for frame in travel.frames(model)? {
+        travel.pose(mut posed, frame)?
+        samples.push(Sample { frame, pose: posed.frame(socket) })
+    }
+    samples
+}
+
+@derive(Copy)
+pub enum Link {
+    Slider { slide: rivet.Slide, rail: rivet.Rail }
+    Span { reach: rivet.Reach }
+}
+
+pub struct Stroke {
+    pub frame: Frame
+    pub instance: rivet.InstanceId
+    pub angle: rivet.Angle
+    pub link: Link
+}
+
+pub fn strokes(model: rivet.Model, travel: Travel) -> Vec<Stroke> fails { rivet.Error } {
+    let linked = [id for id in model.instance_ids() if model.instance(id).joint is .Slider | .Span]
+    if linked.is_empty() { fail .NoLinkage }
+    let frames = travel.frames(model)?
+    if linked.len() * frames.len() > MAX_ROWS { fail .TooManyRows }
+    let posed = model.clone()
+    let strokes: Vec<Stroke> = []
+    for frame in frames {
+        travel.pose(mut posed, frame)?
+        for id in linked {
+            let link: Link = if posed.instance(id).joint is .Slider { rail, .. } { .Slider { slide: posed.slide(id)?, rail } } else { .Span(posed.reach(id)?) }
+            strokes.push(Stroke { frame, instance: id, angle: posed.instance(id).pose.angle, link })
+        }
+    }
+    strokes
+}

@@ -1,0 +1,126 @@
+namespace rivet.sheet
+
+const MAX_ITEMS: u64 = 12
+const LONGEST_INSTANCE: u64 = 16
+const LONGEST_PART: u64 = 20
+
+pub fn plate(model: rivet.Model, plane: rivet.Plane) -> str fails { rivet.Error } {
+    if model.instances.len() > MAX_ITEMS { fail .TooManyOnPlate }
+    let slabs = model.section(plane)?
+    if slabs.is_empty() { fail .PlaneMisses }
+    let across = plane.axis is .X
+    let bounds = seen(model.bounds()?, across)
+    let view = View.centered(bounds, bounds.size().z, 96_000)
+    if view.too_thin() || slabs.any({ slab => view.thin(slab) }) { fail .ViewTooThin }
+    for item in model.instances {
+        let part = model.part(item.part).name
+        if item.name.len() > LONGEST_INSTANCE { fail .NameTooLong { name: item.name.clone(), limit: LONGEST_INSTANCE } }
+        if part.len() > LONGEST_PART { fail .NameTooLong { name: part.clone(), limit: LONGEST_PART } }
+    }
+    let canvas = Canvas.drawing("${model.design ?? "Assembly"}   /   ${if across { "Y / -X" } else { "X / Y" }}", .Assembly)
+    canvas.bodies(model, view, plane)
+    canvas.slabs(model, slabs, view, plane)
+    canvas.key(model, view)
+    canvas.finish()
+}
+
+priv fn seen_from(p: rivet.Point, across: bool) -> rivet.Point {
+    if across { rivet.Point { x: p.y, y: -p.x, z: p.z } } else { p }
+}
+
+priv fn seen(bounds: rivet.Bounds, across: bool) -> rivet.Bounds {
+    if !across { return bounds }
+    rivet.Bounds.of([seen_from(bounds.low, true), seen_from(bounds.high, true)])
+}
+
+priv fn View.thin(view: View, slab: rivet.Slab) -> bool {
+    view.crossing(slab.span.end) - view.crossing(slab.span.start) < LINE_WEIGHT || view.scale.of(slab.top - slab.bottom) < LINE_WEIGHT
+}
+
+priv fn Canvas.bodies(mut canvas: Canvas, model: rivet.Model, view: View, plane: rivet.Plane) {
+    canvas.raw("<g id=\"plan\">\n")
+    let across = plane.axis is .X
+    let everything: Vec<rivet.Point> = []
+    let upwards = model.instance_ids()
+    upwards.sort_by { a, b => top_of(model, a).cmp(top_of(model, b)) }
+    for id in upwards {
+        let item = model.instance(id)
+        let shape = model.part(item.part).profile
+        let corners = [seen_from(p, across) for p in item.vertices.view_of()[..shape.corners.len()]]
+        let drawn = [view.paper(p) for p in corners]
+        canvas.raw("<path data-body=\"${item.name}\" class=\"edge\" fill=\"${body_color(id.index)}\" fill-rule=\"evenodd\" d=\"")
+        canvas.rings(shape, drawn)
+        canvas.raw("\"/>\n")
+        everything.append_copy(corners)
+    }
+    let y = view.paper(rivet.xy(0, if across { -plane.at } else { plane.at })).y
+    canvas.cutting_plane(view, y, if y - view.top < 5_000 { y + 3_700 } else { y - 1_200 })
+    canvas.width_dimension(view, everything)
+    canvas.depth_dimension(view, everything)
+    canvas.raw("</g>\n")
+}
+
+priv fn top_of(model: rivet.Model, id: rivet.InstanceId) -> i64 { model.instance(id).pose.origin.z + model.part_of(id).height }
+
+priv fn Canvas.slabs(mut canvas: Canvas, model: rivet.Model, slabs: Vec<rivet.Slab>, view: View, plane: rivet.Plane) {
+    canvas.raw("<g id=\"section\">\n")
+    canvas.text(198_000, 144_000, .End, "mono", "${if plane.axis is .X { "X" } else { "Y" }} = ${rivet.mm(plane.at)}")
+    let highest = slabs[0]
+    let lowest = slabs[0]
+    for slab in slabs {
+        let x = view.crossing(slab.span.start)
+        let y = view.height(slab.top)
+        let place = "x=\"${rivet.mm(x)}\" y=\"${rivet.mm(y)}\" width=\"${rivet.mm(view.crossing(slab.span.end) - x)}\" height=\"${rivet.mm(view.height(slab.bottom) - y)}\""
+        canvas.raw("<rect data-slab=\"${model.instance(slab.instance).name}\" class=\"edge\" fill=\"${body_color(slab.instance.index)}\" $place/>\n<rect fill=\"url(#hatch)\" $place/>\n")
+        if slab.top > highest.top || (slab.top == highest.top && x < view.crossing(highest.span.start)) { highest = slab }
+        if slab.bottom < lowest.bottom || (slab.bottom == lowest.bottom && x < view.crossing(lowest.span.start)) { lowest = slab }
+    }
+    canvas.height_dimension("stack", view.left, view.height(highest.top), view.height(lowest.bottom), highest.top - lowest.bottom, view.crossing(lowest.span.start), view.crossing(highest.span.start))
+    canvas.raw("</g>\n")
+}
+
+priv fn Canvas.key(mut canvas: Canvas, model: rivet.Model, view: View) {
+    canvas.raw("<g id=\"key\">\n")
+    canvas.text(208_000, 30_500, .Start, "label", "INSTANCE")
+    canvas.text(284_000, 30_500, .End, "label", "PART")
+    let y: i64 = 39_000
+    for id in model.instance_ids() {
+        let item = model.instance(id)
+        canvas.raw("<rect x=\"208\" y=\"${rivet.mm(y - 3_000)}\" width=\"4\" height=\"5.5\" fill=\"${body_color(id.index)}\"/>\n")
+        canvas.text(214_000, y, .Start, "mono", item.name)
+        canvas.text(284_000, y, .End, "mono", model.part(item.part).name)
+        canvas.text(214_000, y + 3_600, .Start, "small", "Z   ${rivet.mm(item.pose.origin.z)} to ${rivet.mm(top_of(model, id))} mm")
+        canvas.text(284_000, y + 3_600, .End, "small", "${item.pose.angle.show()}°")
+        y += 10_000
+    }
+    canvas.motors(model.motors, y)
+    canvas.fit(model.contacts())
+    let height = view.bounds.size().z
+    canvas.footer([(13_000, "OVERALL Z", "${rivet.mm(height)} mm"), (70_000, "PIECES", "${model.instances.len()}")], view)
+    canvas.text(130_000, 193_000, .Start, "label", "SECTION A-A")
+    canvas.text(130_000, 198_500, .Start, "small", "MATERIAL AT THE CUT PLANE")
+    canvas.raw("</g>\n")
+}
+
+priv fn Canvas.motors(mut canvas: Canvas, motors: Vec<rivet.Motor>, y: i64) {
+    let fits = y + 3_000 + 7_000 * motors.len().to_i64() <= 155_000
+    if motors.is_empty() || !fits || motors.any({ motor => motor.name.len() > LONGEST_KEY }) { return }
+    canvas.text(208_000, y + 2_000, .Start, "label", "MOTOR INPUTS")
+    let at = y + 10_000
+    for motor in motors {
+        canvas.row(at, motor.name, "${rivet.mm(motor.value)} ${motor.unit.name()}")
+        at += 7_000
+    }
+}
+
+priv fn Canvas.fit(mut canvas: Canvas, hits: Vec<rivet.Hit>) {
+    let overlaps: u64 = 0
+    for hit in hits { if hit.contact is .Overlap { overlaps += 1 } }
+    canvas.line(203_000, 158_000, 86_000, 0, "fine")
+    canvas.text(208_000, 165_500, .Start, "label", "FIT AT THIS POSE")
+    canvas.text(208_000, 173_000, .Start, "mono", counted(hits.len() - overlaps, "contact"))
+    canvas.text(284_000, 173_000, .End, if overlaps == 0 { "mono" } else { "alarm" }, counted(overlaps, "overlap"))
+    canvas.text(208_000, 181_000, .Start, "small", if overlaps == 0 { "Dimensions refer to the assembled pose." } else { "Interference present. Inspect with clash." })
+}
+
+priv fn counted(count: u64, noun: str) -> str { if count == 1 { "1 $noun" } else { "$count ${noun}s" } }

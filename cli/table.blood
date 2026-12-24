@@ -1,0 +1,20 @@
+namespace rivet.cli
+
+@derive(Copy, Eq)
+pub enum Verdict {
+    Fine
+    Problem
+}
+
+pub fn Verdict.status(verdict: Verdict) -> u8 { if verdict is .Fine { 0 } else { 4 } }
+
+struct Report {
+    text: str
+    verdict: Verdict = .Fine
+}
+
+fn Report.new(header: str) -> Report { Report { text: "$header\n" } }
+
+fn Report.line(mut report: Report, text: str) { report.text.push("$text\n") }
+
+fn Report.object(mut report: Report) { report.verdict = .Problem }

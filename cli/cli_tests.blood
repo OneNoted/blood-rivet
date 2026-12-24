@@ -1,0 +1,186 @@
+namespace rivet.cli
+
+const PEG: str = "part peg\npoint 0 0\npoint 3 0\npoint 0 4\nextrude 2\n"
+const PADS: str = "param depth 3\npart pad\ncircle 1 0 5 4\nbore 1 0 2 4\nextrude depth\nplace near pad 10 -7 -1 90\nplace far pad 10 -7 2 -90\n"
+const PAIR: str = "param h 3\npart left\ncircle 0 0 2 4\nextrude h\npart right\ncircle 0 0 1 4\nextrude h/2\n"
+const TIMER: str = "design Timer\n${PEG}place second peg 0 0 0\nmotor time 10 0 60 min\ndrive second time -6 1\n"
+const GEARS: str = "part wheel\ngear 0 0 2 20 0.1 3\nextrude 5\nplace drive wheel 0 0 0\nplace follower wheel 40 0 0 9\nmotor turn 0 0 360\ndrive drive turn 1 1\ncouple drive follower\n"
+
+priv fn said(line: str) -> str needs { std.sys.Fs, std.sys.Stdio, std.sys.Stdio.CaptureControl } fails { std.Malformed } {
+    std.sys.Stdio.Capture.clear_stdout()
+    std.sys.Stdio.Capture.clear_stderr()
+    let status = answer(line.split_whitespace())
+    let text = std.sys.Stdio.Capture.stdout_text()?
+    if status == 0 { text } else { "$text${std.sys.Stdio.Capture.stderr_text()?}[$status]" }
+}
+
+priv fn prepare() needs { std.sys.Fs } fails { std.sys.IoError } {
+    for (name, text) in [("peg", PEG), ("pads", PADS), ("pair", PAIR), ("timer", TIMER), ("gears", GEARS)] { std.sys.write_text("$name.riv", text)? }
+}
+
+test "reports on a part, a library and an assembly" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        prepare()?
+        assert said("check pair.riv h=4")? == "param h=4.000\npart left height_mm=4.000 vertices=8 edges=18 holes=0 triangles=12 profile_mm2=8.0000000 volume_mm3=32.0000000000\npart right height_mm=2.000 vertices=8 edges=18 holes=0 triangles=12 profile_mm2=2.0000000 volume_mm3=4.0000000000\n"
+        assert said("bom pads.riv")? == "part,quantity,width_mm,depth_mm,stock_mm,holes,area_mm2,volume_mm3\npad,2,10.000,10.000,3.000,1,42.0000000,126.0000000000\n"
+        assert said("placements pads.riv")?.contains("far,pad,10.000,-7.000,2.000,-90.000,7\n")
+        assert said("datums pads.riv")?.contains("near,origin,10.000,-7.000,-1.000,90.000\n")
+        assert said("clash pads.riv")? == "first,second,contact,z_span_mm\nnear,far,face,0.000\n"
+        assert said("gap pads.riv near far depth=2")?.ends_with("near,far,apart,0.000000,1.000000,1.000000\n")
+    }
+}
+
+test "sections take parts, assemblies and expressions" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        prepare()?
+        assert said("section pads.riv y -2*depth")?.contains("near,pad,y,-6.000,5.000000,8.000000,-1.000,2.000\n")
+        assert said("section pads.riv y 0 --part pad")?.contains("y,0.000,-4.000000,-1.000000,3.000000,3.000\n")
+        assert said("section pads.riv x 500")?.lines().len() == 1
+        assert said("section pair.riv x 0")?.ends_with("choose one part with --part: left, right\n[2]")
+        assert said("section pads.riv z 0")?.ends_with("[2]") && said("section pads.riv y nope")?.contains("unknown name nope")
+    }
+}
+
+test "motions print one row for each frame" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        prepare()?
+        let track = said("track timer.riv time 4 second origin")?
+        assert track.starts_with("frame,time_min,x_mm") && track.ends_with("4,60.000,0.000,0.000,0.000,-360.000\n")
+        assert said("sweep timer.riv time 2")? == "frame,time_min,first,second,contact,z_span_mm\n0,0.000,,,clear,\n1,30.000,,,clear,\n2,60.000,,,clear,\n"
+        assert said("check timer.riv time=80")?.ends_with("range 0.000 to 60.000 minutes\n[2]")
+        assert said("track timer.riv time 0 second origin")?.contains("1 to 720 intervals") && said("sweep timer.riv time three")?.ends_with("[2]")
+    }
+}
+
+test "gears are listed, paired and followed" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        prepare()?
+        assert said("gears gears.riv")?.contains("wheel,20,2.000,20.000,40.000000,37.587705,35.000000,44.000000,0.100,3\n")
+        assert said("mesh gears.riv drive follower")?.contains("contact_ratio=1.55")
+        assert said("train gears.riv turn=9")?.starts_with("motor=turn output_ratio=-1/1\ndriver=drive follower=follower ratio=-20/20\n")
+        assert said("train pads.riv")?.contains("couples no gears")
+    }
+}
+
+test "a problem found by an inspection exits with 4" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        prepare()?
+        assert said("clash pads.riv depth=4")?.ends_with("near,far,overlap,1.000\n[4]")
+        assert said("gap pads.riv near far depth=4")?.ends_with("[4]")
+    }
+}
+
+test "the ending of the file chooses the format" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        prepare()?
+        for name in ["a.stl", "a.obj", "a.step", "a.STP"] { assert said("export pads.riv $name")? == "" }
+        assert std.sys.Fs.read("a.stl")?.len() == 84 + 50 * 64
+        assert said("inspect a.stl")?.starts_with("format=binary vertices=32 triangles=64 shells=2 handles=2\n")
+        assert std.sys.Fs.read_text("a.obj")?.contains("o far\n") && std.sys.Fs.read_text("a.step")?.contains("'near'")
+        assert said("export pads.riv b.stl --ascii --instance far")? == "" && said("inspect b.stl")?.contains("format=ascii vertices=16")
+        assert said("export pads.riv a.svg --part pad")? == "" && std.sys.Fs.read_text("a.svg")?.contains("id=\"hole-1\"")
+        assert said("export pair.riv a.dxf")?.contains("choose one part with --part: left, right")
+        assert said("export pads.riv a.png")?.contains("a file name that ends in .stl, .obj, .step, .dxf or .svg")
+        assert said("export pads.riv c.stl --part pad --instance near")?.contains("cannot be used with")
+        for option in ["--part hub", "--instance hub"] { assert said("export pads.riv c.obj $option")?.contains("hub\n[2]") }
+    }
+}
+
+test "files are kept unless asked, and written nowhere after a mistake" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        prepare()?
+        std.sys.write_text("kept.obj", "mine")?
+        assert said("export peg.riv kept.obj")?.ends_with("[3]") && std.sys.Fs.read_text("kept.obj")? == "mine"
+        assert said("export peg.riv kept.obj --replace")? == "" && std.sys.Fs.read_text("kept.obj")?.starts_with("o peg\n")
+        assert said("export pads.riv new.obj depth=1/3")?.ends_with("[2]") && !std.sys.Fs.exists("new.obj")?
+        assert said("export pads.riv new.obj depth=0")? == "rivet: pads.riv: line 5: pad: an extrusion is 0.001 to 1000 mm high\n[2]" && !std.sys.Fs.exists("new.obj")?
+    }
+}
+
+test "drawings go to a file or to standard output" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        prepare()?
+        assert said("draw peg.riv -")?.starts_with("<svg ") && said("draw pair.riv a.svg --part left")? == ""
+        assert said("plate timer.riv - y 1 time=0")?.contains(">Timer   /   X / Y</text>")
+        assert said("map peg.riv - 1 40 40 1 2 --sets 17 --page 2")?.contains("2 / 2")
+        assert said("sheet peg.riv cut.svg 1 5 4 0.1 0.5")? == "" && said("sheet peg.riv cut.stl 1 5 4 0 0")?.contains(".dxf or .svg")
+        assert said("sheet peg.riv two.svg 2 5 4 0 0")?.contains("the layout has 1 sheet") && said("nest peg.riv 3 3 1 0")?.contains("too large")
+        assert said("nest peg.riv 5 4 0.1 0.5")?.ends_with("1,,2.000,peg,1,0.500,0.500,90,4.000,3.000,30.00\n")
+        assert said("diagram timer.riv - time 3 second")?.contains("second is not a slider")
+    }
+}
+
+test "a mesh is oriented and recovered with a note" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        prepare()?
+        assert said("export peg.riv peg.stl")? == "" && said("orient peg.stl same.stl")? == "" && said("recover peg.stl peg2.riv")? == ""
+        assert std.sys.Stdio.Capture.stderr_text()? == "peg2.riv: solids=1 snapped_vertices=0\n"
+        assert said("check peg2.riv stock1=5")?.contains("volume_mm3=30.0000000000")
+        assert said("inspect peg.riv")?.ends_with("peg.riv: line 1: expected solid\n[2]")
+    }
+}
+
+test "a scene follows its trail and guard" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        prepare()?
+        assert said("scene timer.riv - --trail time:4:second:origin")?.contains("\"samples\":[{\"frame\":{\"index\":0,\"input\":0},\"pose\":{\"origin\":{\"x\":0,\"y\":0,\"z\":0},\"angle\":0}}")
+        assert said("scene pads.riv - --gauge near:far:1")?.ends_with("[2]") && said("scene pads.riv - --trail time:4:second")?.contains("MOTOR:INTERVALS:INSTANCE:DATUM")
+        assert said("scene pair.riv -")?.contains("places no instance")
+    }
+}
+
+test "blocks, missing files and bad words" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        prepare()?
+        assert said("block 84 36 6")? == "size_mm=84.000,36.000,6.000 vertices=8 triangles=12 area_mm2=7488.000000 volume_mm3=18144.000000000\n"
+        assert said("block 0 1 1")?.ends_with("[2]") && said("block 1 1 1.0001")?.contains("at most three decimals")
+        assert said("check none.riv")?.ends_with("[3]") && said("check")?.contains("<MODEL>") && said("frob x")?.ends_with("[2]")
+        assert said("check peg.riv width")?.contains("NAME=VALUE") && said("check peg.riv width=3")? == "rivet: peg.riv: unknown parameter width\n[2]"
+        std.sys.Fs.write("binary.riv", [0xff, 0xfe])?
+        assert said("check binary.riv")? == "rivet: binary.riv: not UTF-8 text\n[2]"
+        std.sys.Stdio.Capture.feed_text(PEG)
+        assert said("check -")?.starts_with("part peg ")
+    }
+}
+
+test "a page carries the changed source safely" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        prepare()?
+        std.sys.write_text("odd.riv", "require 1 == 1 </script>@ORDER@ & π\n$TIMER")?
+        assert said("view odd.riv out.html time=15 --trail time:4:second:origin")? == ""
+        let page = std.sys.Fs.read_text("out.html")?
+        assert page.contains("motor time 15.000 0 60 min\\n") && page.contains("\\u003c/script>@ORDER@ & π\\n")
+        assert page.contains("\"trail\":{\"motor\":\"time\",\"intervals\":4,\"instance\":\"second\",\"datum\":\"origin\"},\"gauge\":null}")
+        assert page.count("</script>") == PAGE.count("</script>")
+        assert said("view pair.riv - ")?.contains("places no instance") && said("view odd.riv - --trail day:4:second:origin")?.contains("unknown motor day")
+    }
+}
+
+test "the page in the program is the page in viewer/" {
+    provide { std.sys.SystemFs } {
+        let script: str = ""
+        for name in ["engine", "assembly", "page", "overlay", "gauge", "render", "controls", "studio"] {
+            for line in std.sys.Fs.read_text("viewer/$name.js")?.lines() {
+                if !line.starts_with("import ") { script.push("${line.strip_prefix("export ") ?? line.clone()}\n") }
+            }
+        }
+        let frame = std.sys.Fs.read_text("viewer/frame.html")?.replace("@STYLE@\n", std.sys.Fs.read_text("viewer/style.css")?).replace("@SCRIPTS@\n", script)
+        let halves = frame.split("@ENGINE@\n")
+        assert halves.len() == 2 && PAGE.starts_with(halves[0]) && PAGE.ends_with(halves[1]) && PAGE.count("@ORDER@") == 1
+    }
+}
+
+test "the version is the one of the package" {
+    provide { std.sys.SystemFs, std.sys.Stdio.Capture } {
+        let version = said("--version")?.trim().strip_prefix("rivet ")?
+        for package in ["package.blood", "engine/package.blood", "wasm/package.blood"] { assert std.sys.Fs.read_text(package)?.contains("version: \"$version\"") }
+    }
+}
+
+test "every example builds" {
+    provide { std.sys.SystemFs, std.sys.Stdio.Capture } {
+        let names = [entry.name.clone() for entry in std.sys.Fs.list("examples")?]
+        assert names.len() >= 10
+        for name in names { assert said("check examples/$name")?.contains("volume_mm3=") }
+    }
+}

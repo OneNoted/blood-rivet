@@ -1,0 +1,66 @@
+namespace rivet
+
+@derive(Copy, Eq, std.Enum, cli.Value)
+pub enum Axis {
+    X
+    Y
+}
+
+@derive(Copy)
+pub struct Plane {
+    pub axis: Axis
+    pub at: i64
+}
+
+@derive(Copy)
+pub struct Fraction {
+    pub numerator: i64
+    pub denominator: i64
+}
+
+pub fn Fraction.cmp(a: Fraction, b: Fraction) -> Ordering {
+    (a.numerator * b.denominator).cmp(b.numerator * a.denominator)
+}
+
+pub fn Fraction.nanometres(f: Fraction) -> i64 { quotient(f.numerator * 1_000, f.denominator) }
+
+@derive(Copy)
+pub struct Span {
+    pub start: Fraction
+    pub end: Fraction
+}
+
+pub fn Profile.section(p: Profile, plane: Plane) -> Vec<Span> { section_of(p, p.corners, plane) }
+
+fn section_of(shape: Profile, corners: [Point], plane: Plane) -> Vec<Span> {
+    let hits: Vec<Fraction> = []
+    for ring in 0..shape.rings() {
+        let a = plane.flattened(corners[shape.starts[ring + 1] - 1])
+        for i in shape.starts[ring]..shape.starts[ring + 1] {
+            let b = plane.flattened(corners[i])
+            if (a.y > plane.at) != (b.y > plane.at) { hits.push(crossing(a, b, plane.at)) }
+            a = b
+        }
+    }
+    hits.sort_by { a, b => a.cmp(b) }
+    let spans: Vec<Span> = []
+    for i in 0..hits.len() / 2 {
+        let span = Span { start: hits[2 * i], end: hits[2 * i + 1] }
+        if !(span.start.cmp(span.end) is .Less) { continue }
+        let last = spans.len()
+        if last > 0 && !(spans[last - 1].end.cmp(span.start) is .Less) {
+            spans[last - 1].end = span.end
+        } else {
+            spans.push(span)
+        }
+    }
+    spans
+}
+
+priv fn Plane.flattened(plane: Plane, p: Point) -> Point { if plane.axis is .X { xy(p.y, p.x) } else { p } }
+
+priv fn crossing(a: Point, b: Point, y: i64) -> Fraction {
+    let rise = b.y - a.y
+    let sum = a.x * (b.y - y) + b.x * (y - a.y)
+    if rise < 0 { Fraction { numerator: -sum, denominator: -rise } } else { Fraction { numerator: sum, denominator: rise } }
+}

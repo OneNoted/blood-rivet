@@ -1,0 +1,61 @@
+namespace rivet
+
+const LARGEST_TERM: i64 = 1_000
+
+fn Model.shaft(model: Model, gear: InstanceId) -> Option<InstanceId> {
+    let id = gear
+    loop {
+        let item = model.instance(id)
+        if item.drive.is_some() { return .Some(id) }
+        let .Mate { to, .. } = item.joint else { return .None }
+        id = to.instance
+    }
+}
+
+fn Model.turns_in_place(model: Model, wheel: InstanceId) -> bool {
+    let id = wheel
+    let .Some(gear) = model.part_of(id).gear else { return false }
+    let center = gear.center
+    let driven = false
+    loop {
+        let item = model.instance(id)
+        if driven && item.drive.is_some() { return false }
+        match item.joint {
+            .Fixed(_) => return driven || (center.x == 0 && center.y == 0),
+            .Mate { local, to, .. } => {
+                let pivot = model.part(item.part).datums[local].pose.origin
+                if !driven && (center.x != pivot.x || center.y != pivot.y) { return false }
+                driven = driven || item.drive.is_some()
+                center = model.part_of(to.instance).datums[to.datum].pose.origin
+                id = to.instance
+            },
+            .Slider { .. } | .Span { .. } => return false,
+        }
+    }
+}
+
+fn Model.coupled(model: Model, driver: InstanceId, follower: InstanceId) -> Drive fails { Error } {
+    let (first, second) = model.gears(driver, follower)?
+    let shaft = model.shaft(driver) ?? fail .UnpoweredDriver { name: model.instance(driver).name.clone() }
+    if model.shaft(follower).is_some() { fail .SecondDrive { name: model.instance(follower).name.clone() } }
+    let .Some(source) = model.instance(shaft).drive else { fail .UnpoweredDriver { name: model.instance(driver).name.clone() } }
+    source.geared(first.teeth, second.teeth)?
+}
+
+pub fn Model.gears(model: Model, first: InstanceId, second: InstanceId) -> (Gear, Gear) fails { Error } {
+    let .Some(a) = model.part_of(first).gear else { fail .NotAGear { part: model.part_of(first).name.clone() } }
+    let .Some(b) = model.part_of(second).gear else { fail .NotAGear { part: model.part_of(second).name.clone() } }
+    if a.module != b.module { fail .DifferentModules }
+    (a, b)
+}
+
+fn Drive.geared(source: Drive, driver: u64, follower: u64) -> Drive fails { Error } {
+    let numerator = -source.numerator * driver.to_i64()
+    let denominator = source.denominator * follower.to_i64()
+    let shared = common_divisor(numerator.abs(), denominator)
+    let drive = Drive { motor: source.motor, numerator: numerator / shared, denominator: denominator / shared }
+    if drive.numerator.abs() > LARGEST_TERM || drive.denominator > LARGEST_TERM { fail .RatioTooFine }
+    drive
+}
+
+priv fn common_divisor(a: i64, b: i64) -> i64 { if b == 0 { a } else { common_divisor(b, a % b) } }

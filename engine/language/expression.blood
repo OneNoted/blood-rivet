@@ -1,0 +1,97 @@
+namespace rivet
+
+const LONGEST_EXPRESSION: u64 = 256
+const DEEPEST_EXPRESSION: u64 = 32
+
+pub struct Scope { priv values: Map<str, i64> = Map.new() }
+
+pub fn Scope.defines(scope: Scope, name: str) -> bool { scope.values.contains(name) }
+
+fn Scope.define(mut scope: Scope, name: str, value: i64) { scope.values.insert(name.clone(), value) }
+
+pub fn Scope.measure(scope: Scope, text: str) -> i64 fails { Error } {
+    let reader = Reader { text: text.clone() }
+    if text.len() > LONGEST_EXPRESSION { reader.refuse(.TooLong)? }
+    let value = reader.sum(scope)?
+    if reader.at < text.len() { reader.refuse(.Trailing)? }
+    value
+}
+
+pub fn is_name(text: str) -> bool {
+    text.len() <= 64 && !text.is_empty() && std.text.is_ascii_alpha(text.byte(0)) && text.skip_bytes(0, { c => in_name(c) }) == text.len()
+}
+
+priv fn in_name(c: u8) -> bool { std.text.is_ascii_alnum(c) || c == '_' }
+
+priv struct Reader {
+    text: str
+    at: u64 = 0
+    depth: u64 = 0
+}
+
+priv fn Reader.refuse(reader: Reader, problem: Arithmetic) fails { Error } {
+    fail .Expression { text: reader.text.clone(), at: reader.at + 1, problem: problem.clone() }
+}
+
+priv fn Reader.peek(reader: Reader) -> u8 { if reader.at < reader.text.len() { reader.text.byte(reader.at) } else { 0 } }
+
+priv fn Reader.word(mut reader: Reader, belongs: u8 -> bool) -> str {
+    let start = reader.at
+    reader.at = reader.text.skip_bytes(start, belongs)
+    reader.text[start..reader.at].clone()
+}
+
+priv fn Reader.sum(mut reader: Reader, scope: Scope) -> i64 fails { Error } {
+    let value = reader.product(scope)?
+    loop {
+        let sign: i64 = match reader.peek() { '+' => 1, '-' => -1, _ => return value }
+        reader.at += 1
+        value += sign * reader.product(scope)?
+        reader.check(value)?
+    }
+}
+
+priv fn Reader.product(mut reader: Reader, scope: Scope) -> i64 fails { Error } {
+    let value = reader.atom(scope)?
+    loop {
+        let sign = reader.peek()
+        if sign != '*' && sign != '/' { return value }
+        reader.at += 1
+        let factor = reader.atom(scope)?
+        if sign == '/' && factor == 0 { reader.refuse(.DivisionByZero)? }
+        let (top, bottom): (i64, i64) = if sign == '*' { (value * factor, 1_000) } else { (value * 1_000, factor) }
+        if top % bottom != 0 { reader.refuse(.OffGrid)? }
+        value = top / bottom
+        reader.check(value)?
+    }
+}
+
+priv fn Reader.check(reader: Reader, value: i64) fails { Error } {
+    if value.abs() > LIMIT { reader.refuse(.TooLarge)? }
+}
+
+priv fn Reader.atom(mut reader: Reader, scope: Scope) -> i64 fails { Error } {
+    if reader.depth > DEEPEST_EXPRESSION { reader.refuse(.TooDeep)? }
+    let first = reader.peek()
+    if first == '-' || first == '+' || first == '(' {
+        reader.at += 1
+        reader.depth += 1
+        let value = if first == '(' { reader.sum(scope)? } else { reader.atom(scope)? }
+        reader.depth -= 1
+        if first == '(' {
+            if reader.peek() != ')' { reader.refuse(.Unclosed)? }
+            reader.at += 1
+        }
+        return if first == '-' { -value } else { value }
+    }
+    if std.text.is_ascii_alpha(first) {
+        let name = reader.word({ c => in_name(c) })
+        if scope.values.lookup(name) is .Some(value) { return value }
+        reader.refuse(.UnknownName(name))?
+    }
+    if !std.text.is_ascii_digit(first) { reader.refuse(.Missing)? }
+    let digits = reader.word({ c => std.text.is_ascii_digit(c) || c == '.' })
+    if parse_length(digits) is .Some(value) { return value }
+    reader.refuse(.BadNumber(digits))?
+    0
+}

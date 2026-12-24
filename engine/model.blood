@@ -1,0 +1,225 @@
+namespace rivet
+
+pub struct Model {
+    pub design: Option<str> = .None
+    pub inputs: Vec<Input> = []
+    pub materials: Vec<Material> = []
+    pub parts: Vec<Part> = []
+    pub instances: Vec<Instance> = []
+    pub couplings: Vec<Coupling> = []
+    pub motors: Vec<Motor> = []
+    pub scope: Scope = Scope {}
+}
+
+@derive(std.Json)
+pub struct Input {
+    pub name: str
+    pub line: u64
+    pub value: i64
+}
+
+@derive(Eq, std.Json)
+pub struct Material {
+    pub name: str
+    pub density: i64
+    pub color: str
+}
+
+@derive(std.Json)
+pub struct Datum {
+    pub name: str
+    pub pose: Pose
+}
+
+pub struct Part {
+    pub name: str
+    pub line: u64
+    pub material: Option<Material>
+    pub gear: Option<Gear>
+    pub datums: Vec<Datum>
+    pub profile: Profile
+    pub height: i64
+    pub mesh: Mesh
+    pub edges: u64
+}
+
+@derive(Copy, Eq, std.Json)
+@std.Json(transparent: true)
+pub struct PartId { pub index: u64 }
+
+@derive(Copy, Eq, std.Json)
+@std.Json(transparent: true)
+pub struct InstanceId { pub index: u64 }
+
+@derive(Copy, Eq, std.Json)
+@std.Json(transparent: true)
+pub struct MotorId { pub index: u64 }
+
+@derive(Copy, Eq, std.Json)
+pub struct Socket {
+    pub instance: InstanceId
+    pub datum: u64
+}
+
+pub struct Instance {
+    pub name: str
+    pub line: u64
+    pub part: PartId
+    pub joint: Joint
+    pub drive: Option<Drive> = .None
+    pub pose: Pose = Pose {}
+    pub vertices: Vec<Point> = []
+}
+
+@derive(Copy, std.Json)
+@std.Json(tag: "kind", rename_all: "snake_case")
+pub enum Joint {
+    Fixed { at: Pose }
+    Mate { local: u64, to: Socket, twist: Angle }
+    Slider { local: u64, guide: Socket, pin: Socket, rail: Rail }
+    Span { first: u64, last: u64, source: Socket, target: Socket }
+}
+
+@derive(Copy, Eq, std.Enum, std.Json)
+@std.Json(rename_all: "snake_case")
+pub enum Branch {
+    Forward
+    Backward
+}
+
+@derive(Copy, std.Json)
+pub struct Rail {
+    pub reach: i64
+    pub low: i64
+    pub high: i64
+    pub branch: Branch
+}
+
+@derive(Copy, Eq, std.Enum, std.Json)
+@std.Json(rename_all: "snake_case")
+pub enum Unit {
+    Deg
+    S
+    Min
+}
+
+@derive(std.Json)
+pub struct Motor {
+    pub name: str
+    pub line: u64
+    pub unit: Unit
+    pub value: i64
+    pub low: i64
+    pub high: i64
+}
+
+@derive(Copy, std.Json)
+pub struct Drive {
+    pub motor: MotorId
+    pub numerator: i64
+    pub denominator: i64
+}
+
+@derive(Copy)
+pub struct Coupling {
+    pub line: u64
+    pub driver: InstanceId
+    pub follower: InstanceId
+}
+
+@derive(Copy, Eq, std.Enum)
+pub enum Kind {
+    Parameter
+    Material
+    Part
+    Datum
+    Instance
+    Motor
+}
+
+pub fn Model.part(model: Model, id: PartId) -> view Part { model.parts[id.index] }
+
+pub fn Model.instance(model: Model, id: InstanceId) -> view Instance { model.instances[id.index] }
+
+pub fn Model.motor(model: Model, id: MotorId) -> view Motor { model.motors[id.index] }
+
+pub fn Model.part_of(model: Model, id: InstanceId) -> view Part { model.parts[model.instances[id.index].part.index] }
+
+pub fn Model.find_part(model: Model, name: str) -> PartId fails { Error } {
+    let index = model.parts.find_index({ part => part.name == name }) ?? fail .Unknown { kind: .Part, name: name.clone() }
+    PartId { index }
+}
+
+pub fn Model.only_part(model: Model, wanted: Option<str>) -> PartId fails { Error } {
+    if wanted is .Some(name) { return model.find_part(name)? }
+    if model.parts.len() != 1 { fail .ChoosePart { names: std.text.join([part.name.clone() for part in model.parts], ", ") } }
+    PartId { index: 0 }
+}
+
+pub fn Model.find_instance(model: Model, name: str) -> InstanceId fails { Error } {
+    let index = model.instances.find_index({ item => item.name == name }) ?? fail .Unknown { kind: .Instance, name: name.clone() }
+    InstanceId { index }
+}
+
+pub fn Model.find_pair(model: Model, first: str, second: str) -> (InstanceId, InstanceId) fails { Error } {
+    let a = model.find_instance(first)?
+    let b = model.find_instance(second)?
+    if a == b { fail .SameInstance }
+    (a, b)
+}
+
+pub fn Model.find_motor(model: Model, name: str) -> MotorId fails { Error } {
+    let index = model.motors.find_index({ motor => motor.name == name }) ?? fail .Unknown { kind: .Motor, name: name.clone() }
+    MotorId { index }
+}
+
+pub fn Part.find_datum(part: Part, name: str) -> u64 fails { Error } {
+    part.datums.find_index({ datum => datum.name == name }) ?? fail .Unknown { kind: .Datum, name: "${part.name}.$name" }
+}
+
+pub fn Model.find_socket(model: Model, instance: str, datum: str) -> Socket fails { Error } {
+    let id = model.find_instance(instance)?
+    Socket { instance: id, datum: model.part_of(id).find_datum(datum)? }
+}
+
+pub fn Model.instance_ids(model: Model) -> Vec<InstanceId> { [InstanceId { index } for index in 0..model.instances.len()] }
+
+pub fn Model.quantity(model: Model, id: PartId) -> u64 {
+    if model.instances.is_empty() { return 1 }
+    let count: u64 = 0
+    for item in model.instances { if item.part == id { count += 1 } }
+    count
+}
+
+pub fn Model.triangles(model: Model) -> u64 {
+    let count: u64 = 0
+    for item in model.instances { count += model.part(item.part).mesh.triangles.len() }
+    count
+}
+
+pub fn Model.bounds(model: Model) -> Bounds fails { Error } {
+    if model.instances.is_empty() { fail .NothingPlaced }
+    let bounds = Bounds.of(model.instances[0].vertices)
+    for item in model.instances { for p in item.vertices { bounds.include(p) } }
+    bounds
+}
+
+pub fn Model.mesh(model: Model, chosen: [InstanceId]) -> Mesh {
+    let mesh = Mesh {}
+    for id in chosen { mesh.append(model.instance(id).vertices, model.part_of(id).mesh.triangles) }
+    mesh
+}
+
+pub fn Unit.input_name(unit: Unit) -> str {
+    match unit {
+        .Deg => "degrees",
+        .S => "seconds",
+        .Min => "minutes",
+    }
+}
+
+pub fn Unit.column(unit: Unit) -> str { if unit is .Deg { "angle_deg" } else { "time_${unit.name()}" } }
+
+pub fn Part.volume(part: Part) -> str { half(part.profile.twice_area * part.height, 9) }
+
+pub fn Part.area(part: Part) -> str { half(part.profile.twice_area, 6) }

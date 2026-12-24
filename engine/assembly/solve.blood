@@ -1,0 +1,69 @@
+namespace rivet
+
+const QUARTER_TURN: i64 = 90_000
+
+pub fn Model.frame(model: Model, socket: Socket) -> Pose {
+    model.instance(socket.instance).pose.then(model.part_of(socket.instance).datums[socket.datum].pose)
+}
+
+pub fn Model.solve(mut model: Model) fails { Error } {
+    for index in 0..model.instances.len() {
+        try {
+            let pose = model.solved_pose(InstanceId { index })?
+            let item = model.instances[index]
+            if item.pose != pose || item.vertices.is_empty() {
+                let vertices = model.part(item.part).placed(pose)?
+                model.instances[index].pose = pose
+                model.instances[index].vertices = vertices
+            }
+        } catch {
+            error => {
+                let item = model.instances[index]
+                fail .AtLine { line: item.line, error: .InInstance { instance: item.name.clone(), error } }
+            },
+        }
+    }
+}
+
+priv fn Model.solved_pose(model: Model, id: InstanceId) -> Pose fails { Error } {
+    let item = model.instance(id)
+    let datums = model.part(item.part).datums
+    let turned = Pose { angle: model.driven_angle(item.drive) }
+    match item.joint {
+        .Fixed(at) => Pose { origin: at.origin, angle: at.angle.plus(turned.angle) },
+        .Mate { local, to, twist } => {
+            let target = model.frame(to)
+            Pose { origin: target.origin, angle: target.angle.plus(twist).plus(turned.angle) }.meeting(datums[local].pose)
+        },
+        .Slider { .. } => model.slide(id)?.pose,
+        .Span { .. } => model.reach(id)?.pose,
+    }
+}
+
+priv fn Model.driven_angle(model: Model, driven: Option<Drive>) -> Angle {
+    let .Some(drive) = driven else { return Angle {} }
+    Angle { millidegrees: quotient(model.motor(drive.motor).value * drive.numerator, drive.denominator) }
+}
+
+pub fn Model.slide(model: Model, id: InstanceId) -> Slide fails { Error } {
+    let .Slider { local, guide, pin, rail } = model.instance(id).joint else { fail .NotASlider { name: model.instance(id).name.clone() } }
+    rail.slide(model.frame(guide), model.frame(pin).origin, model.part_of(id).datums[local].pose)?
+}
+
+pub fn Model.reach(model: Model, id: InstanceId) -> Reach fails { Error } {
+    let .Span { first, last, source, target } = model.instance(id).joint else { fail .NotASpan { name: model.instance(id).name.clone() } }
+    let datums = model.part_of(id).datums
+    stretch(datums[first].pose.origin, datums[last].pose.origin, model.frame(source).origin, model.frame(target).origin)?
+}
+
+pub fn Part.placed(part: Part, pose: Pose) -> Vec<Point> fails { Error } {
+    let spin = pose.angle.spin()
+    let vertices = [pose.origin.plus(spin.turned(p)) for p in part.mesh.vertices]
+    if !vertices.all({ p => p.in_work_area() }) { fail .OutsideWorkArea }
+    if pose.angle.millidegrees % QUARTER_TURN != 0 {
+        for t in part.profile.cap {
+            if turn(vertices[t.a], vertices[t.b], vertices[t.c]) <= 0 { fail .RotationCollapses }
+        }
+    }
+    vertices
+}

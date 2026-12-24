@@ -1,0 +1,107 @@
+namespace rivet.stl
+
+const MAX_SHELLS: u64 = 128
+
+pub struct Recovered {
+    pub source: str
+    pub solids: u64
+}
+
+pub fn recover(mesh: rivet.Mesh) -> Recovered fails { rivet.Error } {
+    let solid = mesh.oriented()?.mesh
+    let topology = solid.topology()?
+    if topology.shells > MAX_SHELLS { fail .TooManyShells }
+    let header = "design Recovered\n"
+    let parts: str = ""
+    let places: str = ""
+    let shell: u64 = 0
+    for prism in solid.split(topology) {
+        shell += 1
+        let found = try { trace(prism)? } catch { error => fail .InShell { shell, error } }
+        header.push("param stock$shell ${rivet.mm(found.top - found.bottom)}\n")
+        parts.push("\npart solid$shell\n")
+        push_points(mut parts, found.outline)
+        for hole in found.holes {
+            parts.push("hole\n")
+            push_points(mut parts, hole)
+        }
+        parts.push("extrude stock$shell\n")
+        places.push("place body$shell solid$shell 0 0 ${rivet.mm(found.bottom)}\n")
+    }
+    let source = "$header$parts\n$places"
+    let model = rivet.Model.parse(source, [])?
+    if model.mesh(model.instance_ids()).topology()?.handles != topology.handles { fail .RecoveryDiffers }
+    Recovered { source, solids: shell }
+}
+
+priv fn push_points(mut out: str, ring: [rivet.Point]) {
+    for p in ring { out.push("point ${rivet.mm(p.x)} ${rivet.mm(p.y)}\n") }
+}
+
+priv struct Prism {
+    bottom: i64
+    top: i64
+    outline: Vec<rivet.Point>
+    holes: Vec<Vec<rivet.Point>>
+}
+
+priv fn trace(mesh: rivet.Mesh) -> Prism fails { rivet.Error } {
+    let bounds = rivet.Bounds.of(mesh.vertices)
+    let bottom = bounds.low.z
+    let top = bounds.high.z
+    if !mesh.vertices.all({ p => p.z == bottom || p.z == top }) || top - bottom > rivet.LIMIT { fail .NotAPrism { why: .Levels } }
+    let (next, area) = lower_edges(mesh, bottom, top)?
+    let outline: Vec<rivet.Point> = []
+    let holes: Vec<Vec<rivet.Point>> = []
+    for start in 0..next.len() {
+        let ring: Vec<rivet.Point> = []
+        let at = start
+        while next[at] is .Some(following) {
+            ring.push(mesh.vertices[at])
+            next[at] = .None
+            at = following
+        }
+        if ring.is_empty() { continue }
+        if at != start { fail .NotAPrism { why: .Walls } }
+        let corners = without_flat_corners(ring)
+        if corners.len() < 3 { fail .NotAPrism { why: .Walls } }
+        if rivet.ring_area(corners) < 0 {
+            holes.push(corners)
+        } else {
+            if !outline.is_empty() { fail .NotAPrism { why: .Outlines } }
+            outline = corners
+        }
+    }
+    if rivet.Profile.new(outline, holes)?.twice_area != area { fail .NotAPrism { why: .Caps } }
+    Prism { bottom, top, outline, holes }
+}
+
+priv fn lower_edges(mesh: rivet.Mesh, bottom: i64, top: i64) -> (Vec<Option<u64>>, i64) fails { rivet.Error } {
+    let next: Vec<Option<u64>> = Vec.filled(mesh.vertices.len(), .None)
+    let lower: i64 = 0
+    let upper: i64 = 0
+    for t in mesh.triangles {
+        let corners = [mesh.vertices[t.a], mesh.vertices[t.b], mesh.vertices[t.c]]
+        let normal = mesh.normal(t)
+        if corners.all({ p => p.z == bottom }) && normal.z < 0 {
+            lower -= normal.z
+        } else if corners.all({ p => p.z == top }) && normal.z > 0 {
+            upper += normal.z
+        } else if normal.z != 0 {
+            fail .NotAPrism { why: .Walls }
+        } else {
+            for (from, to) in [(t.a, t.b), (t.b, t.c), (t.c, t.a)] {
+                if mesh.vertices[from].z != bottom || mesh.vertices[to].z != bottom { continue }
+                if next[from].is_some() { fail .NotAPrism { why: .Walls } }
+                next[from] = .Some(to)
+            }
+        }
+    }
+    if lower != upper { fail .NotAPrism { why: .Caps } }
+    (next, lower)
+}
+
+fn without_flat_corners(ring: [rivet.Point]) -> Vec<rivet.Point> {
+    let count = ring.len()
+    [rivet.xy(ring[i].x, ring[i].y) for i in 0..count if !rivet.on_edge(ring[(i + count - 1) % count], ring[(i + 1) % count], ring[i])]
+}

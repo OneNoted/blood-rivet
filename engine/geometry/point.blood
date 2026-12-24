@@ -1,0 +1,104 @@
+namespace rivet
+
+pub const LIMIT: i64 = 1_000_000
+
+@derive(Copy, Eq, Hash, std.Json)
+pub struct Point {
+    pub x: i64 = 0
+    pub y: i64 = 0
+    pub z: i64 = 0
+}
+
+pub const ORIGIN: Point = Point {}
+
+pub fn xy(x: i64, y: i64) -> Point { Point { x, y } }
+
+pub fn Point.plus(a: Point, b: Point) -> Point { Point { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z } }
+
+pub fn Point.minus(a: Point, b: Point) -> Point { Point { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z } }
+
+pub fn Point.cross(a: Point, b: Point) -> Point {
+    Point { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x }
+}
+
+pub fn Point.length(p: Point) -> f64 {
+    let x = p.x.to_f64()
+    let y = p.y.to_f64()
+    let z = p.z.to_f64()
+    (x * x + y * y + z * z).sqrt()
+}
+
+pub fn Point.plan_dot(a: Point, b: Point) -> i64 { a.x * b.x + a.y * b.y }
+
+pub fn Point.plan_square(p: Point) -> i64 { p.plan_dot(p) }
+
+pub fn Point.plan_length(p: Point) -> f64 { p.plan_square().to_f64().sqrt() }
+
+pub fn Point.show(p: Point) -> str { "${mm(p.x)} ${mm(p.y)} ${mm(p.z)}" }
+
+pub fn Point.in_work_area(p: Point) -> bool {
+    p.x.abs() <= LIMIT && p.y.abs() <= LIMIT && p.z.abs() <= LIMIT
+}
+
+pub fn turn(a: Point, b: Point, c: Point) -> i64 {
+    (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+}
+
+pub fn in_triangle(a: Point, b: Point, c: Point, p: Point) -> bool {
+    turn(a, b, p) >= 0 && turn(b, c, p) >= 0 && turn(c, a, p) >= 0
+}
+
+priv fn between(a: i64, b: i64, x: i64) -> bool { (a <= x && x <= b) || (b <= x && x <= a) }
+
+pub fn on_edge(a: Point, b: Point, p: Point) -> bool {
+    between(a.x, b.x, p.x) && between(a.y, b.y, p.y) && turn(a, b, p) == 0
+}
+
+priv fn beside(a: i64, b: i64, c: i64, d: i64) -> bool {
+    std.num.max(a, b) < std.num.min(c, d) || std.num.max(c, d) < std.num.min(a, b)
+}
+
+pub fn edges_meet(a: Point, b: Point, c: Point, d: Point) -> bool {
+    if beside(a.x, b.x, c.x, d.x) || beside(a.y, b.y, c.y, d.y) { return false }
+    let ac = turn(a, b, c)
+    let ad = turn(a, b, d)
+    let ca = turn(c, d, a)
+    let cb = turn(c, d, b)
+    if ac == 0 || ad == 0 || ca == 0 || cb == 0 {
+        return on_edge(a, b, c) || on_edge(a, b, d) || on_edge(c, d, a) || on_edge(c, d, b)
+    }
+    (ac > 0) != (ad > 0) && (ca > 0) != (cb > 0)
+}
+
+@derive(Copy, Eq, std.Json)
+pub struct Bounds {
+    pub low: Point
+    pub high: Point
+}
+
+pub fn Bounds.of(points: [Point]) -> Bounds requires points.len() > 0 {
+    let bounds = Bounds { low: points[0], high: points[0] }
+    for p in points { bounds.include(p) }
+    bounds
+}
+
+pub fn Bounds.include(mut bounds: Bounds, p: Point) {
+    let low = bounds.low
+    let high = bounds.high
+    bounds.low = Point { x: std.num.min(low.x, p.x), y: std.num.min(low.y, p.y), z: std.num.min(low.z, p.z) }
+    bounds.high = Point { x: std.num.max(high.x, p.x), y: std.num.max(high.y, p.y), z: std.num.max(high.z, p.z) }
+}
+
+pub fn Bounds.size(bounds: Bounds) -> Point { bounds.high.minus(bounds.low) }
+
+pub fn Bounds.middle(bounds: Bounds) -> Point {
+    xy((bounds.low.x + bounds.high.x) / 2, (bounds.low.y + bounds.high.y) / 2)
+}
+
+pub fn Bounds.beside(a: Bounds, b: Bounds) -> bool {
+    a.high.x < b.low.x || b.high.x < a.low.x || a.high.y < b.low.y || b.high.y < a.low.y
+}
+
+pub fn Bounds.shared_height(a: Bounds, b: Bounds) -> i64 {
+    std.num.min(a.high.z, b.high.z) - std.num.max(a.low.z, b.low.z)
+}

@@ -1,0 +1,77 @@
+namespace rivet.nest
+
+priv fn blank(width: i64, height: i64) -> Blank { Blank { width, height } }
+
+priv fn check_layout(board: Board, blanks: Vec<Blank>, slots: Vec<Slot>) {
+    assert slots.len() == blanks.len()
+    for i in 0..slots.len() {
+        let a = slots[i]
+        let size = blanks[i].laid(a.turned)
+        assert a.x >= board.margin && a.y >= board.margin && !(a.turned && board.grain)
+        assert a.x + size.width <= board.width - board.margin && a.y + size.height <= board.height - board.margin
+        for j in 0..i {
+            let b = slots[j]
+            let other = blanks[j].laid(b.turned)
+            assert a.sheet != b.sheet || a.x + size.width + board.gap <= b.x || b.x + other.width + board.gap <= a.x || a.y + size.height + board.gap <= b.y || b.y + other.height + board.gap <= a.y
+        }
+    }
+}
+
+test "the gap counts between pieces and not at the edge" {
+    let board = Board { width: 100, height: 50, gap: 2, margin: 4, grain: true }
+    let slots = pack(board, [blank(45, 42), blank(45, 42), blank(45, 42)])?
+    assert slots[0].x == 4 && slots[1].x == 51 && slots[1].sheet == 0 && slots[2].sheet == 1 && slots[2].y == 4
+    assert pack(Board { gap: 3, ..board }, [blank(45, 42), blank(45, 42)])?[1].sheet == 1
+    assert pack(Board { gap: 0, ..board }, [blank(92, 42)])?.len() == 1
+}
+
+test "offcuts that overlap still offer the whole strip" {
+    let slots = pack(Board { width: 100, height: 100, grain: true }, [blank(60, 70), blank(40, 100), blank(60, 30)])?
+    assert slots[1].x == 60 && slots[2].y == 70 && slots[2].sheet == 0
+}
+
+test "grain forbids a turn that would fit" {
+    let board = Board { width: 100, height: 70, margin: 1 }
+    assert pack(board, [blank(68, 98)])?[0].turned
+    assert (try pack(Board { grain: true, ..board }, [blank(68, 98)])) is .Err(.BlankTooLarge { .. })
+}
+
+test "boards without room and blanks without area are refused" {
+    let board = Board { width: 200, height: 100, margin: 50 }
+    assert (try pack(board, [])) is .Err(.BadBoard)
+    assert (try pack(Board { margin: 20, ..board }, [blank(40, 0)])) is .Err(.NoArea)
+    assert (try pack(Board { gap: -1, margin: 0, ..board }, [blank(40, 1)])) is .Err(.BadBoard)
+}
+
+test "pieces keep their distance on any board" (seed: u64) {
+    let random = std.rand.seeded(seed)
+    let board = Board { width: random.range_i64(300, 900), height: random.range_i64(300, 900), gap: random.range_i64(0, 9), margin: random.range_i64(0, 20), grain: random.below(2) == 0 }
+    let blanks = [blank(random.range_i64(1, 240), random.range_i64(1, 240)) for _ in 0..60]
+    check_layout(board, blanks, pack(board, blanks)?)
+}
+
+test "ninety-six pieces fit on one dense board" {
+    let board = Board { width: 707, height: 430, margin: 15, gap: 1 }
+    let blanks = [blank(18 + (i * 13) % 70, 10 + (i * 7) % 60) for i: i64 in 0..96]
+    let slots = pack(board, blanks)?
+    check_layout(board, blanks, slots)
+    assert slots.all { slot => slot.sheet == 0 }
+}
+
+test "parts share a board only in the same material and height" {
+    let model = rivet.built(rivet.cut.MIX, [])?
+    let sheets = plan(model, Board { width: 50_000, height: 50_000, gap: 1_000, margin: 3_000 }, 2)?
+    assert [sheet.pieces[0].part.index for sheet in sheets] == [1, 2, 3]
+    assert sheets[0].pieces.len() == 4 && sheets[0].pieces[0].slot.x == 3_000 && sheets[2].pieces[1].copy == 2
+}
+
+test "only placed parts are cut, once for each instance and set" {
+    let model = rivet.built("${rivet.cut.MIX}place first bar 10 5 0 30\nplace second bar 40 5 0 32", [])?
+    let board = Board { width: 46_000, height: 14_000, gap: 2_000, margin: 2_000, grain: true }
+    let sheets = plan(model, board, 3)?
+    assert sheets.len() == 3 && sheets.all { sheet => sheet.pieces.len() == 2 }
+    let last = sheets[2].pieces[1]
+    assert last.copy == 6 && last.slot.x == 24_000 && sheets[2].used_percent(board) == "62.11"
+    for sets in [0u64, 129, 300] { assert (try plan(model, board, sets)) is .Err(.PieceCount) }
+    assert (try numbered(sheets, 4)) is .Err(.NoSuchSheet { sheets: 3 }) && (try numbered(sheets, 0)).is_err()
+}

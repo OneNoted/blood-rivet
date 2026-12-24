@@ -1,0 +1,49 @@
+namespace rivet.motion
+
+@derive(Copy)
+pub struct Probe {
+    pub first: rivet.InstanceId
+    pub second: rivet.InstanceId
+    pub minimum: i64
+}
+
+pub fn Probe.new(model: rivet.Model, first: str, second: str, minimum: str) -> Probe fails { rivet.Error } {
+    let (a, b) = model.find_pair(first, second)?
+    let gap = model.scope.measure(minimum)?
+    if gap < 0 { fail .NegativeGap }
+    Probe { first: a, second: b, minimum: gap }
+}
+
+@derive(std.Json)
+pub struct Gauging {
+    pub first: rivet.InstanceId
+    pub second: rivet.InstanceId
+    pub minimum: i64
+    pub closest: u64
+    pub failures: u64
+    pub readings: Vec<rivet.Clearance>
+}
+
+fn Gauging.new(probe: Probe) -> Gauging {
+    Gauging { first: probe.first, second: probe.second, minimum: probe.minimum, closest: 0, failures: 0, readings: [] }
+}
+
+fn Gauging.read(mut gauging: Gauging, posed: rivet.Model) fails { rivet.Error } {
+    let reading = posed.clearance(gauging.first, gauging.second, gauging.minimum)?
+    if reading.short { gauging.failures += 1 }
+    let index = gauging.readings.len()
+    gauging.readings.push(reading)
+    let new = gauging.readings[index]
+    let least = gauging.readings[gauging.closest]
+    if new.gap < least.gap || (new.gap == least.gap && new.short && !least.short) { gauging.closest = index }
+}
+
+pub fn gauge(model: rivet.Model, travel: Travel, probe: Probe) -> Gauging fails { rivet.Error } {
+    let posed = model.clone()
+    let gauging = Gauging.new(probe)
+    for frame in travel.frames(model)? {
+        travel.pose(mut posed, frame)?
+        gauging.read(posed)?
+    }
+    gauging
+}

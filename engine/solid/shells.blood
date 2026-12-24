@@ -1,0 +1,65 @@
+namespace rivet
+
+const BILLION: i64 = 1_000_000_000
+
+@derive(Copy)
+priv struct Tally {
+    billions: i64 = 0
+    units: i64 = 0
+}
+
+priv fn Tally.add(mut tally: Tally, product: i64) {
+    tally.billions += product / BILLION
+    tally.units += product % BILLION
+}
+
+priv fn Tally.value(tally: Tally) -> f64 {
+    (tally.billions + tally.units / BILLION).to_f64() * 1e9 + (tally.units % BILLION).to_f64()
+}
+
+@derive(Copy)
+pub struct Shell {
+    pub triangles: u64
+    pub twice_area: f64
+    pub volume6: f64
+}
+
+@derive(Copy)
+priv struct Measuring {
+    anchor: Option<Point> = .None
+    triangles: u64 = 0
+    twice_area: f64 = 0.0
+    volume6: Tally = Tally {}
+}
+
+pub fn Mesh.shells(mesh: Mesh, topology: Topology) -> Vec<Shell> {
+    let shells = [Measuring {} for _ in 0..topology.shells]
+    for t in mesh.triangles {
+        let shell = topology.shell_of[t.a]
+        let normal = mesh.normal(t)
+        let corner = mesh.vertices[t.a]
+        let anchor = shells[shell].anchor ?? corner
+        let arm = corner.minus(anchor)
+        shells[shell].anchor = .Some(anchor)
+        shells[shell].triangles += 1
+        shells[shell].twice_area += normal.length()
+        shells[shell].volume6.add(arm.x * normal.x)
+        shells[shell].volume6.add(arm.y * normal.y)
+        shells[shell].volume6.add(arm.z * normal.z)
+    }
+    [Shell { triangles: s.triangles, twice_area: s.twice_area, volume6: s.volume6.value() } for s in shells]
+}
+
+pub fn Mesh.split(mesh: Mesh, topology: Topology) -> Vec<Mesh> {
+    let parts = [Mesh {} for _ in 0..topology.shells]
+    let moved: Vec<u64> = Vec.with_capacity(mesh.vertices.len())
+    for i in 0..mesh.vertices.len() {
+        let shell = topology.shell_of[i]
+        moved.push(parts[shell].vertices.len())
+        parts[shell].vertices.push(mesh.vertices[i])
+    }
+    for t in mesh.triangles {
+        parts[topology.shell_of[t.a]].triangles.push(Triangle { a: moved[t.a], b: moved[t.b], c: moved[t.c] })
+    }
+    parts
+}

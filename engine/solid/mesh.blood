@@ -1,0 +1,56 @@
+namespace rivet
+
+pub struct Mesh {
+    pub vertices: Vec<Point> = []
+    pub triangles: Vec<Triangle> = []
+}
+
+pub fn Mesh.normal(mesh: Mesh, t: Triangle) -> Point {
+    let a = mesh.vertices[t.a]
+    mesh.vertices[t.b].minus(a).cross(mesh.vertices[t.c].minus(a))
+}
+
+pub fn Mesh.append(mut mesh: Mesh, vertices: [Point], triangles: [Triangle]) {
+    let base = mesh.vertices.len()
+    for p in vertices { mesh.vertices.push(p) }
+    for t in triangles { mesh.triangles.push(Triangle { a: base + t.a, b: base + t.b, c: base + t.c }) }
+}
+
+priv fn Mesh.quad(mut mesh: Mesh, a: u64, b: u64, c: u64, d: u64) {
+    mesh.triangles.push(Triangle { a, b, c })
+    mesh.triangles.push(Triangle { a, b: c, c: d })
+}
+
+pub fn Profile.extruded(p: Profile, height: i64) -> Mesh fails { Error } {
+    if height < 1 || height > LIMIT { fail .BadHeight }
+    let count = p.corners.len()
+    let mesh = Mesh { vertices: p.corners.clone() }
+    for corner in p.corners { mesh.vertices.push(Point { z: height, ..corner }) }
+    for t in p.cap {
+        mesh.triangles.push(t.reversed().rotated())
+        mesh.triangles.push(Triangle { a: count + t.a, b: count + t.b, c: count + t.c })
+    }
+    for ring in 0..p.rings() {
+        let first = p.starts[ring]
+        let end = p.starts[ring + 1]
+        for i in first..end {
+            let j = if i + 1 == end { first } else { i + 1 }
+            mesh.quad(i, j, j + count, i + count)
+        }
+    }
+    mesh
+}
+
+pub fn Mesh.block(size: Point) -> Mesh fails { Error } {
+    let corners: Vec<Point> = [ORIGIN, xy(size.x, 0), xy(size.x, size.y), xy(0, size.y)]
+    if size.x < 1 || size.y < 1 || size.z < 1 || !size.in_work_area() { fail .BadBlock }
+    let mesh = Mesh { vertices: corners.clone() }
+    for p in corners { mesh.vertices.push(Point { z: size.z, ..p }) }
+    mesh.quad(0, 3, 2, 1)
+    mesh.quad(4, 5, 6, 7)
+    for i in 0..4 {
+        let j = (i + 1) % 4
+        mesh.quad(i, j, j + 4, i + 4)
+    }
+    mesh
+}

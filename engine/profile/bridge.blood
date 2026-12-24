@@ -1,0 +1,78 @@
+namespace rivet
+
+@derive(Copy)
+priv struct Gate {
+    first: u64
+    end: u64
+    tip: u64
+}
+
+fn bridged(shape: Profile) -> Vec<u64> fails { Error } {
+    let path = [i for i in 0..shape.starts[1]]
+    for gate in gates(shape) {
+        let at = shape.landing(path, gate.tip) ?? fail .CannotTriangulate
+        let joined = path.view_of()[..at + 1].to_vec()
+        for i in gate.tip..gate.end { joined.push(i) }
+        for i in gate.first..gate.tip + 1 { joined.push(i) }
+        joined.append_copy(path.view_of()[at..].to_vec())
+        path = joined
+    }
+    path
+}
+
+priv fn gates(shape: Profile) -> Vec<Gate> {
+    let gates: Vec<Gate> = []
+    for ring in 1..shape.rings() {
+        let first = shape.starts[ring]
+        let gate = Gate { first, end: shape.starts[ring + 1], tip: first }
+        for i in first..gate.end {
+            if shape.corners[i].x > shape.corners[gate.tip].x { gate.tip = i }
+        }
+        gates.push(gate)
+    }
+    gates.sort_by { a, b => shape.corners[b.tip].x.cmp(shape.corners[a.tip].x) }
+    gates
+}
+
+priv fn Profile.landing(shape: Profile, path: [u64], tip: u64) -> Option<u64> {
+    let best: Option<u64> = .None
+    let nearest: i64 = 0
+    for i in 0..path.len() {
+        let offset = shape.corners[path[i]].minus(shape.corners[tip])
+        let distance = offset.plan_square()
+        if offset.x <= 0 || (best.is_some() && distance >= nearest) { continue }
+        if shape.clear_view(path, i, tip) {
+            best = .Some(i)
+            nearest = distance
+        }
+    }
+    best
+}
+
+priv fn Profile.clear_view(shape: Profile, path: [u64], at: u64, tip: u64) -> bool {
+    let count = path.len()
+    let a = shape.corners[path[at]]
+    let b = shape.corners[tip]
+    let last = shape.corners[path[(at + count - 1) % count]]
+    let next = shape.corners[path[(at + 1) % count]]
+    if !opens_towards(last, a, next, b) { return false }
+    for i in 0..count {
+        let u = path[i]
+        let v = path[(i + 1) % count]
+        let blocked = if u == path[at] {
+            on_edge(a, b, shape.corners[v])
+        } else if v == path[at] {
+            on_edge(a, b, shape.corners[u])
+        } else {
+            edges_meet(a, b, shape.corners[u], shape.corners[v])
+        }
+        if blocked { return false }
+    }
+    true
+}
+
+priv fn opens_towards(last: Point, corner: Point, next: Point, target: Point) -> bool {
+    let left = turn(last, corner, target) > 0
+    let right = turn(corner, next, target) > 0
+    if turn(last, corner, next) > 0 { left && right } else { left || right }
+}

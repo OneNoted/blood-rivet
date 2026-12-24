@@ -1,0 +1,105 @@
+namespace rivet.scene
+
+pub const FORMAT: str = "rivet-2"
+
+@derive(std.Json)
+pub struct Scene {
+    pub format: str
+    pub design: Option<str>
+    pub inputs: Vec<rivet.Input>
+    pub motors: Vec<rivet.Motor>
+    pub parts: Vec<Part>
+    pub instances: Vec<Instance>
+    pub contacts: Vec<rivet.Hit>
+    @std.Json(omit_empty: true)
+    pub trail: Option<rivet.motion.Trail>
+}
+
+@derive(std.Json)
+pub struct Part {
+    pub name: str
+    pub line: u64
+    pub height: i64
+    pub volume_mm3: f64
+    pub grams: Option<f64>
+    pub material: Option<rivet.Material>
+    pub teeth: Option<u64>
+    pub datums: Vec<rivet.Datum>
+    pub rings: Vec<u64>
+    pub vertices: Vec<rivet.Point>
+    pub triangles: Vec<rivet.Triangle>
+}
+
+@derive(std.Json)
+pub struct Instance {
+    pub name: str
+    pub line: Option<u64>
+    pub part: rivet.PartId
+    pub joint: rivet.Joint
+    pub drive: Option<rivet.Drive>
+    pub place: Place
+}
+
+@derive(std.Json)
+pub struct Place {
+    pub pose: rivet.Pose
+    pub travel: Option<i64>
+    pub residual: Option<f64>
+    pub tangent: bool
+}
+
+pub fn build(model: rivet.Model, trail: Option<rivet.motion.Trail>) -> Scene fails { rivet.Error } {
+    if model.instances.is_empty() && model.parts.len() != 1 { fail .NothingPlaced }
+    Scene {
+        format: FORMAT
+        design: model.design.clone()
+        inputs: model.inputs.clone()
+        motors: model.motors.clone()
+        parts: [described(part) for part in model.parts]
+        instances: instances(model)?
+        contacts: model.contacts()
+        trail: trail.clone()
+    }
+}
+
+priv fn described(part: rivet.Part) -> Part {
+    Part {
+        name: part.name.clone()
+        line: part.line
+        height: part.height
+        volume_mm3: part.cubic_millimetres()
+        grams: part.grams()
+        material: part.material.clone()
+        teeth: if part.gear is .Some(gear) { .Some(gear.teeth) } else { .None }
+        datums: part.datums.clone()
+        rings: part.profile.starts.clone()
+        vertices: part.mesh.vertices.clone()
+        triangles: part.mesh.triangles.clone()
+    }
+}
+
+priv fn instances(model: rivet.Model) -> Vec<Instance> fails { rivet.Error } {
+    if model.instances.is_empty() {
+        let still = Place { pose: rivet.Pose {}, travel: .None, residual: .None, tangent: false }
+        return [Instance { name: model.parts[0].name.clone(), line: .None, part: rivet.PartId { index: 0 }, joint: .Fixed(rivet.Pose {}), drive: .None, place: still }]
+    }
+    let instances: Vec<Instance> = []
+    for id in model.instance_ids() {
+        let item = model.instance(id)
+        instances.push(Instance { name: item.name.clone(), line: .Some(item.line), part: item.part, joint: item.joint, drive: item.drive, place: place(model, id)? })
+    }
+    instances
+}
+
+pub fn place(model: rivet.Model, id: rivet.InstanceId) -> Place fails { rivet.Error } {
+    let item = model.instance(id)
+    let place = Place { pose: item.pose, travel: .None, residual: .None, tangent: false }
+    match item.joint {
+        .Slider { .. } => {
+            let slide = model.slide(id)?
+            Place { travel: .Some(slide.travel), residual: .Some(slide.residual), tangent: slide.tangent, ..place }
+        },
+        .Span { .. } => Place { residual: .Some(model.reach(id)?.residual), ..place },
+        _ => place,
+    }
+}

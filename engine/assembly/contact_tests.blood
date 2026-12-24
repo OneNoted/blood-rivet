@@ -1,0 +1,31 @@
+namespace rivet
+
+priv fn contact(part: str, pose: str) -> str fails { Error, NotFound } {
+    let hits = built("${part}place a block 0 0 0\nplace b block $pose", [])?.contacts()
+    if hits.is_empty() { "apart" } else { "${hits[0].contact.name()} ${mm(hits[0].depth)}" }
+}
+
+test "one micron tells side, face, corner, gap and overlap apart" {
+    let block = "part block\npoint 0 0\npoint 10 0\npoint 10 10\npoint 0 10\nextrude 1\n"
+    let expected = [
+        ("10 0 0", "side 1.000"), ("5 5 1", "face 0.000"), ("10 10 1", "touch 0.000"), ("10.001 0 0", "apart")
+        ("0 0 1.001", "apart"), ("9.999 9.999 0.999", "overlap 0.001"), ("0 0 0", "overlap 1.000")
+    ]
+    for (pose, name) in expected { assert contact(block, pose)? == name }
+    let wedge = PEG.replace("peg", "block")
+    assert contact(wedge, "3 4 0 180")? == "side 2.000" && contact(wedge, "3 4.001 0 180")? == "apart"
+}
+
+test "a pin passes a bore until it meets the wall" {
+    let source = "param x 0\npart disc\ncircle 0 0 10 16\nbore 0 0 4 16\nextrude 4\npart pin\ncircle 0 0 3 16\nextrude 9\nplace hub disc 0 0 0\nplace shaft pin x 0 -2"
+    assert built(source, [])?.contacts().is_empty()
+    assert built(source, ["x=1"])?.contacts()[0].contact is .Side
+    assert built(source, ["x=1.001"])?.contacts()[0].contact is .Overlap
+}
+
+test "slabs of a section follow turned holes and heights" {
+    let model = built(PADS, [])?
+    let rows = ["${model.instance(s.instance).name} ${s.span.start.nanometres()} ${s.span.end.nanometres()} ${s.bottom} ${s.top}" for s in model.section(Plane { axis: .X, at: 10_000 })?]
+    assert rows == ["near -11000000 -8000000 -1000 2000", "near -4000000 -1000000 -1000 2000", "far -13000000 -10000000 2000 5000", "far -6000000 -3000000 2000 5000"]
+    assert model.section(Plane { axis: .X, at: 500_000 })?.is_empty()
+}

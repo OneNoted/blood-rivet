@@ -1,0 +1,78 @@
+namespace rivet
+
+priv const GUIDE: Rail = Rail { reach: 5_000, low: 0, high: 12_000, branch: .Forward }
+
+test "both branches solve with an offset pin and an offset shoe" {
+    let guide = Pose { origin: Point { x: 2_000, y: 1_000, z: 4_000 } }
+    let shoe = Pose { origin: Point { x: 2_000, y: -500, z: 1_000 } }
+    let front = GUIDE.slide(guide, xy(9_000, 4_000), shoe)?
+    assert front.travel == 11_000 && front.residual == 0.0 && front.pose.origin == Point { x: 11_000, y: 1_500, z: 3_000 }
+    assert Rail { branch: .Backward, ..GUIDE }.slide(guide, xy(9_000, 4_000), shoe)?.travel == 3_000
+}
+
+test "stops count along the guide, however it is turned" {
+    let guide = Pose { origin: xy(-10_000, 0), angle: Angle { millidegrees: 90_000 } }
+    let rail = Rail { low: -4_000, high: 0, ..GUIDE }
+    let shoe = Pose { angle: Angle { millidegrees: 45_000 } }
+    let slide = rail.slide(guide, xy(-13_000, -7_000), shoe)?
+    assert slide.travel == -3_000 && slide.pose.angle.millidegrees == 45_000 && slide.pose.origin == xy(-10_000, -3_000)
+    assert (try rail.slide(guide, xy(-13_000, -9_000), shoe)) is .Err(.PastStop { travel: -5_000, .. })
+    assert (try rail.slide(guide, xy(-15_001, 0), shoe)) is .Err(.OutOfReach)
+    let tangent = rail.slide(guide, xy(-15_000, 0), shoe)?
+    assert tangent.tangent && tangent.travel == 0 && tangent.pressure == 90.0
+}
+
+test "a bar turns its pins onto their targets" {
+    let first = Point { x: 1_000, y: -2_000, z: 1_000 }
+    let last = Point { x: 1_000, y: 3_000, z: 1_500 }
+    let from = Point { x: 4_000, y: 1_000, z: 8_000 }
+    let to = Point { x: 7_000, y: 5_000, z: 8_500 }
+    let reach = stretch(first, last, from, to)?
+    assert reach.pose.angle.millidegrees == -36_870 && reach.pose.apply(last) == to
+    assert (try stretch(first, last, from, to.plus(xy(8, 0)))) is .Err(.PinSpacing { .. })
+    assert (try stretch(first, last, from, Point { z: 8_499, ..to })) is .Err(.PinHeights)
+    assert (try stretch(from, from, to, to)) is .Err(.PinsCoincide)
+    assert stretch(ORIGIN, xy(LIMIT, 0), ORIGIN, xy(LIMIT, -8))?.residual == 8.0
+}
+
+test "a crank carries the shoe, the rod and what is mated to them" {
+    let model = built(LINKAGE, [])?
+    assert model.instances[2].pose.origin.x == 4_000 && model.instances[3].pose.angle.millidegrees == -36_870 && model.instances[4].pose.origin.z == 4_000
+    for step in 0..73 {
+        model.motors[0].value = step.to_i64() * 5_000
+        model.solve()?
+        let crank = model.frame(model.find_socket("crank", "throw")?).origin
+        let shoe = model.frame(model.find_socket("shoe", "origin")?).origin
+        assert shoe.y == 0 && shoe.x >= 2_000 && shoe.x <= 8_000 && shoe.x == model.instances[4].pose.origin.x
+        assert (crank.minus(shoe).plan_length() - 5_000.0).abs() <= 0.51
+        assert model.frame(model.find_socket("rod", "tip")?).origin.minus(shoe).length() <= 1.0
+    }
+}
+
+test "the slider follows the formula of a crank with an offset guide" (seed: u64) {
+    let random = std.rand.seeded(seed)
+    let throw = random.range_i64(1_000, 3_000)
+    let offset = random.range_i64(-1_000, 1_000)
+    let source = "part pin\ncircle 0 0 0.1 8\ndatum throw ${mm(throw)} 0 0\ndatum guide 0 ${mm(offset)} 0\nextrude 1\nplace frame pin 0 0 0\nplace crank pin 0 0 0\nslider shoe pin origin frame guide crank throw 6 forward -20 20\nmotor turn 0 0 360\ndrive crank turn 1 1"
+    let model = built(source, [])?
+    for step in 0..36 {
+        model.motors[0].value = step.to_i64() * 10_000
+        model.solve()?
+        let angle = step.to_f64() * std.f64.TAU / 36.0
+        let across = offset.to_f64() - throw.to_f64() * angle.sin()
+        let expected = throw.to_f64() * angle.cos() + (36e6 - across * across).sqrt()
+        let slide = model.slide(InstanceId { index: 2 })?
+        assert (slide.travel.to_f64() - expected).abs() < 1.5
+        assert (slide.pressure - (across.abs() / 6_000.0).asin() * 180.0 / std.f64.PI).abs() < 0.02
+    }
+}
+
+test "linkages need known pins, a branch, and no drive of their own" {
+    assert built("${CRANK}slider shoe pin origin frame axis crank throw 5 backward -2 0", [])?.instances[2].pose.origin.x == -2_000
+    assert refusal("${CRANK}slider shoe pin origin X axis crank throw 5 forward 0 9", [])?.contains("unknown instance X")
+    assert refusal("${CRANK}slider shoe pin origin frame axis crank throw 5 far 0 9", [])?.contains("neither forward nor backward")
+    assert refusal("${CRANK}span r bar origin end crank throw frame axis", [])?.contains("unknown datum bar.end")
+    assert refusal("${CRANK}span r bar origin tip crank throw frame axis", [])?.contains("3.000000 mm apart and the bar is 5.000000 mm long")
+    assert refusal("$LINKAGE\ndrive shoe swing 2 1", [])?.contains("cannot be driven")
+    assert refusal(LINKAGE, ["reach=2"])?.contains("out of reach") && built(LINKAGE, ["stop=6"])?.instances[2].pose.origin.x == 4_000
+}

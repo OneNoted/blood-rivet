@@ -1,0 +1,40 @@
+namespace rivet
+
+@derive(Copy, Eq, std.Enum)
+pub enum Relation {
+    @std.Name(text: "<")
+    Less
+    @std.Name(text: "<=")
+    AtMost
+    @std.Name(text: "==")
+    Same
+    @std.Name(text: "!=")
+    Different
+    @std.Name(text: ">=")
+    AtLeast
+    @std.Name(text: ">")
+    Greater
+}
+
+fn Relation.holds(relation: Relation, left: i64, right: i64) -> bool {
+    match relation {
+        .Less => left < right,
+        .AtMost => left <= right,
+        .Same => left == right,
+        .Different => left != right,
+        .AtLeast => left >= right,
+        .Greater => left > right,
+    }
+}
+
+fn Line.check_requirement(mut line: Line, scope: Scope) fails { Error } {
+    let left = line.word()
+    let sign = line.word()
+    let right = line.word()
+    let relation = Relation.from_name(sign) ?? fail .UnknownRelation { word: sign }
+    let a = scope.measure(left)?
+    let b = scope.measure(right)?
+    if relation.holds(a, b) { return }
+    let message = if line.more() { std.text.join(line.words.view_of()[4..].to_vec(), " ") } else { "$left $sign $right" }
+    fail .Requirement { message, left: a, relation, right: b }
+}

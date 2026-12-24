@@ -1,33 +1,35 @@
+import {mm} from "./assembly.js";
+import {activeTrail} from "./overlay.js";
+import {el} from "./page.js";
+
 function gaugeAvailable(view, assembly) {
-    const t = assembly.scene.trail;
-    if (!t?.gauge || view.explode || view.cut !== 100 || assembly.error) return false;
-    const g = t.gauge;
-    if (view.hidden.has(g.first) || view.hidden.has(g.second)) return false;
+    const gauge = assembly.scene.trail?.gauge;
+    if (!gauge || view.explode || view.cut !== 100 || assembly.refused) return false;
+    if (view.hidden.has(gauge.first) || view.hidden.has(gauge.second)) return false;
     return !!activeTrail({...view, trails: true, hidden: new Set()}, assembly);
 }
 
-function gaugeSample(view, assembly) {
+export function gaugeSample(view, assembly) {
     if (!gaugeAvailable(view, assembly)) return -1;
-    const t = assembly.scene.trail;
-    return t.samples.findIndex(sample => sample[0] === assembly.state.motors[t.motor]);
+    const {samples, motor} = assembly.scene.trail;
+    return samples.findIndex(sample => sample.input === assembly.motors[motor]);
 }
 
-function gaugeText(value) {
-    if (value[2] === "overlap") return "Overlap";
-    return (value[0] / 1000).toFixed(Number.isInteger(value[0]) ? 3 : 6) + " mm";
+function gaugeText({gap, contact}) {
+    if (contact === "overlap") return "Overlap";
+    return (gap / 1000).toFixed(Number.isInteger(gap) ? 3 : 6) + " mm";
 }
 
-function drawGauge(ctx, view, assembly) {
+export function drawGauge(ctx, view, assembly) {
     const index = gaugeSample(view, assembly);
     if (index < 0) return;
-    const sample = assembly.scene.trail.gauge.values[index];
+    const reading = assembly.scene.trail.gauge.readings[index];
     const w = view.canvas.clientWidth, h = view.canvas.clientHeight;
-    const point = i => {
-        const [x, y] = view.camera.project(sample.slice(i, i + 3));
+    const [a, b] = [reading.first, reading.second].map(spot => {
+        const [x, y] = view.camera.project(spot);
         return [w / 2 + x, h / 2 + y];
-    };
-    const [a, b] = [point(3), point(6)];
-    const ink = sample[1] ? "#ff9c87" : "#6af5d1";
+    });
+    const ink = reading.short ? "#ff9c87" : "#6af5d1";
     ctx.save();
     ctx.strokeStyle = "#0e1a24";
     ctx.lineWidth = 4;
@@ -45,7 +47,7 @@ function drawGauge(ctx, view, assembly) {
         ctx.fill();
         ctx.stroke();
     }
-    const label = gaugeText(sample);
+    const label = gaugeText(reading);
     const x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2;
     ctx.font = "600 12px monospace";
     ctx.textAlign = "center";
@@ -57,53 +59,44 @@ function drawGauge(ctx, view, assembly) {
     ctx.restore();
 }
 
-function setupGauge() {
-    const t = scene.trail;
-    if (!t?.gauge) return;
-    const g = t.gauge;
-    el("gauge").hidden = false;
-    el("pair").textContent = scene.instances[g.first].name + " / " + scene.instances[g.second].name;
-    el("required").textContent = "Required ≥ " + mm(g.minimum) + " mm";
-    const limit = Math.max(1, g.minimum, ...g.values.map(v => v[0]));
-    const at = i => 4 + i * 192 / (g.values.length - 1);
+export function plotGauge({doc, seek}) {
+    const {trail, instances} = doc.scene;
+    const gauge = trail?.gauge;
+    el("gauge").hidden = !gauge;
+    if (!gauge) return;
+    const {readings} = gauge;
+    el("pair").textContent = instances[gauge.first].name + " / " + instances[gauge.second].name;
+    el("required").textContent = "Required ≥ " + mm(gauge.minimum) + " mm";
+    const limit = Math.max(1, gauge.minimum, ...readings.map(r => r.gap));
     const level = um => 60 - um * 54 / limit;
-    const xy = i => [at(i), level(g.values[i][0])];
-    el("gaugePath").setAttribute("d", g.values.map((v, i) => (i ? "L" : "M") + xy(i).join(" ")).join(""));
-    el("gaugeLimit").setAttribute("d", "M4 " + level(g.minimum) + "H196");
-    const bad = [];
-    g.values.forEach((v, i) => { if (v[1]) bad.push(i); });
-    el("gaugeFailures").setAttribute("d", bad.map(i => "M" + xy(i).join(" ") + "h.001").join(""));
-    el("gaugeSummary").textContent = g.failures + " of " + g.values.length + " outside tolerance";
-    el("gaugeSummary").classList.toggle("alarm", g.failures > 0);
-    const seek = i => {
-        jump(t.samples[i][0]);
-        switchPanel("");
-    };
-    el("gaugeLow").onclick = () => seek(g.closest);
-    el("gaugeBad").disabled = bad.length === 0;
-    el("gaugeBad").onclick = () => {
-        const current = doc.state.motors[t.motor];
-        seek(bad.find(i => t.samples[i][0] > current) ?? bad[0]);
-    };
+    const xy = i => [4 + i * 192 / (readings.length - 1), level(readings[i].gap)];
+    const short = readings.flatMap((r, i) => r.short ? [i] : []);
+    el("gaugePath").setAttribute("d", readings.map((r, i) => (i ? "L" : "M") + xy(i).join(" ")).join(""));
+    el("gaugeLimit").setAttribute("d", "M4 " + level(gauge.minimum) + "H196");
+    el("gaugeFailures").setAttribute("d", short.map(i => "M" + xy(i).join(" ") + "h.001").join(""));
+    el("gaugeSummary").textContent = gauge.failures + " of " + readings.length + " outside tolerance";
+    el("gaugeSummary").classList.toggle("alarm", gauge.failures > 0);
+    el("gaugeLow").onclick = () => seek(gauge.closest);
+    el("gaugeBad").disabled = short.length === 0;
+    el("gaugeBad").onclick = () => seek(short.find(i => trail.samples[i].input > doc.motors[trail.motor]) ?? short[0]);
     el("gaugePlot").onclick = event => {
         const rect = el("gaugePlot").getBoundingClientRect();
         const unit = ((event.clientX - rect.left) / rect.width * 200 - 4) / 192;
-        seek(Math.max(0, Math.min(g.values.length - 1, Math.round(unit * (g.values.length - 1)))));
+        seek(Math.max(0, Math.min(readings.length - 1, Math.round(unit * (readings.length - 1)))));
     };
 }
 
-function updateGauge() {
-    const g = scene.trail?.gauge;
-    if (!g) return;
+export function updateGauge(view, doc) {
+    const gauge = doc.scene.trail?.gauge;
+    if (!gauge) return;
     const visible = gaugeAvailable(view, doc);
     el("gaugeReport").hidden = !visible;
     el("gaugeInactive").hidden = visible;
     if (!visible) return;
     const i = gaugeSample(view, doc);
-    const marker = el("gaugeCursor");
-    marker.setAttribute("visibility", i < 0 ? "hidden" : "visible");
-    if (i >= 0) marker.setAttribute("transform", "translate(" + (4 + 192 * i / (g.values.length - 1)) + " 0)");
-    const note = el("gaugeCurrent");
-    note.classList.toggle("alarm", !!g.values[i]?.[1]);
-    note.textContent = i < 0 ? "Between samples" : gaugeText(g.values[i]) + (g.values[i][1] ? " · Fail" : " · Pass");
+    const reading = gauge.readings[i];
+    el("gaugeCursor").setAttribute("visibility", reading ? "visible" : "hidden");
+    if (reading) el("gaugeCursor").setAttribute("transform", "translate(" + (4 + 192 * i / (gauge.readings.length - 1)) + " 0)");
+    el("gaugeCurrent").classList.toggle("alarm", !!reading?.short);
+    el("gaugeCurrent").textContent = reading ? gaugeText(reading) + (reading.short ? " · Fail" : " · Pass") : "Between samples";
 }

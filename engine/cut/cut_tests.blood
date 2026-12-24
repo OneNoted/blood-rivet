@@ -1,0 +1,30 @@
+namespace rivet.cut
+
+const MIX: str = "material iron 7.8 606070\nmaterial zinc 7 669988\npart washer\nuse iron\ncircle 0 0 5 8\nbore 0 0 2 8\nextrude 1\npart bar\nuse iron\npoint 0 0\npoint 20 0\npoint 20 10\npoint 0 10\nextrude 1\npart cap\nuse zinc\ncircle 0 0 4 8\nextrude 1\npart post\nuse iron\ncircle 0 0 2 8\nextrude 5\n"
+
+test "an outline keeps its scale, holes first, with Y up" {
+    let outline = part(rivet.built(rivet.DISK, [])?.parts[0])
+    let svg = outline.svg()
+    assert svg.contains("width=\"13.000mm\" height=\"13.000mm\" viewBox=\"-16.500 -9.500 13.000 13.000\"")
+    let paths = svg.split("<path ")
+    assert paths.len() == 3 && paths[1].starts_with("id=\"hole-1\"")
+    assert paths[2].contains("M-4.000 -3.000L-10.000 -9.000L-16.000 -3.000L-10.000 3.000Z")
+    let dxf = outline.dxf().split("0\nPOLYLINE\n8\n")
+    assert dxf.len() == 3 && dxf[1].starts_with("INNER\n66\n1\n") && dxf[2].starts_with("OUTER\n66\n1\n") && dxf[2].ends_with("0\nEOF\n")
+    assert dxf[2].contains("10\n-10.000\n20\n9.000\n30\n0.000") && outline.dxf().count("0\nVERTEX\n") == 8
+}
+
+test "a turned piece lands on the grid" {
+    let model = rivet.built(rivet.PEG, [])?
+    let board = rivet.nest.Board { width: 5_000, height: 4_000, gap: 100, margin: 500 }
+    let outline = sheet(model, board, rivet.nest.plan(model, board, 1)?[0], 1)
+    assert outline.svg().contains("viewBox=\"0.000 -4.000 5.000 4.000\"") && outline.svg().contains("M4.500 -0.500L4.500 -3.500L0.500 -0.500Z")
+    assert outline.dxf().contains("10\n4.500\n20\n3.500\n30") && outline.dxf().contains("10\n5.000\n20\n4.000\n30")
+}
+
+test "a board cuts every hole before any outline" {
+    let model = rivet.built(MIX, [])?
+    let board = rivet.nest.Board { width: 100_000, height: 100_000, grain: true }
+    let names = [contour.name.clone() for contour in sheet(model, board, rivet.nest.plan(model, board, 2)?[0], 1).contours]
+    assert names == ["washer-1-hole-1", "washer-2-hole-1", "bar-1-outline", "bar-2-outline", "washer-1-outline", "washer-2-outline"]
+}

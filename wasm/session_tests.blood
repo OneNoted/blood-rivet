@@ -1,0 +1,55 @@
+namespace rivet.wasm
+
+const ARM: str = "param length 10\npart bar\npoint 0 -1\npoint length -1\npoint length 1\npoint 0 1\ndatum end length 0 0\nextrude 2\nplace base bar 0 0 0\nmate tip bar origin base end 30\nmotor swing 0 -90 90\ndrive base swing 1 1\n"
+
+priv fn asked(mut session: Session, request: Request) -> str {
+    session.ask(std.bytes.of_str(std.json.encode(request)))
+    std.text.from_utf8_lossy(session.reply)
+}
+
+priv fn build(source: str, changes: Vec<rivet.Change>) -> Request { .Build { source: source.clone(), changes: changes.clone(), trail: .None, gauge: .None } }
+
+test "a changed dimension rebuilds the model and its source" {
+    let session = Session {}
+    let built: Built = std.json.decode(asked(mut session, build(ARM, [.Set { name: "length", value: 25_000 }, .Twist { instance: "tip", angle: rivet.Angle {} }])))?
+    assert built.source.starts_with("param length 25.000\n") && built.source.contains("mate tip bar origin base end 0.000\n")
+    assert built.scene.instances[1].place.pose.origin == rivet.xy(25_000, 0) && built.scene.parts[0].vertices[1].x == 25_000
+}
+
+test "poses follow the motors, and a refused model leaves the last one standing" {
+    let session = Session {}
+    let _ = asked(mut session, build(ARM, []))
+    let posed: Posed = std.json.decode(asked(mut session, .Pose { motors: [90_000] }))?
+    assert posed.places[1].pose == rivet.Pose { origin: rivet.xy(0, 10_000), angle: rivet.Angle { millidegrees: 120_000 } } && posed.contacts.len() == 1
+    assert asked(mut session, build(ARM, [.Set { name: "length", value: 0 }])).starts_with("{\"error\":{\"message\":\"line 8: bar: corner 1 repeats at the next one\",\"line\":8,\"instance\":null}}")
+    assert asked(mut session, .Pose { motors: [0] }).starts_with("{\"places\":[")
+    assert asked(mut session, .Pose { motors: [] }).contains("error")
+}
+
+test "a pose that leaves the work area names its instance" {
+    let session = Session {}
+    let _ = asked(mut session, build(ARM.replace("place base bar 0 0 0", "place base bar 0 985 0"), []))
+    let refusal: Refusal = std.json.decode(asked(mut session, .Pose { motors: [90_000] }))?
+    assert refusal.error.instance == .Some("tip") && refusal.error.line == .Some(10)
+}
+
+test "files come out in the pose that is shown" {
+    let session = Session {}
+    let _ = asked(mut session, build(ARM, []))
+    let _ = asked(mut session, .Pose { motors: [90_000] })
+    let single = asked(mut session, .Export { format: .Obj, instances: [rivet.InstanceId { index: 1 }] })
+    assert single.starts_with("o tip\n") && single.contains("v 0.866 10.500 0.000")
+    assert asked(mut session, .Export { format: .Step, instances: [rivet.InstanceId { index: 0 }] }).starts_with("ISO-10303-21;")
+    session.ask(b"{\"ask\":\"export\",\"format\":\"stl\",\"instances\":[0,1]}")
+    assert session.reply.len() == 84 + 50 * 24
+    assert asked(mut session, .Export { format: .Stl, instances: [rivet.InstanceId { index: 9 }] }).contains("error")
+}
+
+test "requests that make no sense get an answer" {
+    let session = Session {}
+    for request in ["", "{}", "[1]", "{\"ask\":\"dance\"}", "{\"ask\":\"pose\",\"motors\":[1.5]}"] {
+        session.ask(std.bytes.of_str(request))
+        assert std.text.from_utf8_lossy(session.reply).starts_with("{\"error\":{\"message\":\"the request cannot be read at byte ")
+    }
+    assert asked(mut session, .Pose { motors: [] }).contains("error") && asked(mut session, .Export { format: .Stl, instances: [] }).contains("error")
+}

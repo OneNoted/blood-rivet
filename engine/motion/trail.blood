@@ -1,0 +1,54 @@
+namespace rivet.motion
+
+@derive(Copy, std.Json)
+pub struct Collision {
+    pub first: rivet.InstanceId
+    pub second: rivet.InstanceId
+    pub start: u64
+    pub end: u64
+    pub depth: i64
+}
+
+@derive(std.Json)
+pub struct Trail {
+    pub motor: rivet.MotorId
+    pub socket: rivet.Socket
+    pub samples: Vec<Sample>
+    pub bounds: rivet.Bounds
+    pub collisions: Vec<Collision>
+    pub affected: u64
+    pub gauge: Option<Gauging>
+}
+
+pub fn trail(model: rivet.Model, travel: Travel, socket: rivet.Socket, probe: Option<Probe>) -> Trail fails { rivet.Error } {
+    let posed = model.clone()
+    let trail = Trail { motor: travel.motor, socket, samples: [], bounds: model.bounds()?, collisions: [], affected: 0, gauge: .None }
+    let running: Vec<u64> = []
+    for frame in travel.frames(model)? {
+        travel.pose(mut posed, frame)?
+        let bounds = posed.bounds()?
+        if frame.index == 0 { trail.bounds = bounds }
+        trail.bounds.include(bounds.low)
+        trail.bounds.include(bounds.high)
+        trail.samples.push(Sample { frame, pose: posed.frame(socket) })
+        running = trail.collide(running, frame.index, posed.contacts())
+        if !running.is_empty() { trail.affected += 1 }
+        if trail.collisions.len() > MAX_ROWS { fail .TooManyRows }
+    }
+    if probe is .Some(pair) { trail.gauge = .Some(gauge(model, travel, pair)?) }
+    trail
+}
+
+priv fn Trail.collide(mut trail: Trail, before: Vec<u64>, frame: u64, hits: Vec<rivet.Hit>) -> Vec<u64> {
+    let running: Vec<u64> = []
+    for hit in hits {
+        if !(hit.contact is .Overlap) { continue }
+        let known = before.find_index { index => trail.collisions[index].first == hit.first && trail.collisions[index].second == hit.second }
+        let index = if known is .Some(at) { before[at] } else { trail.collisions.len() }
+        if known.is_none() { trail.collisions.push(Collision { first: hit.first, second: hit.second, start: frame, end: frame, depth: 0 }) }
+        let collision = trail.collisions[index]
+        trail.collisions[index] = Collision { end: frame, depth: std.num.max(collision.depth, hit.depth), ..collision }
+        running.push(index)
+    }
+    running
+}

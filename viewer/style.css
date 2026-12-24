@@ -145,8 +145,8 @@ p { margin: 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere }
 .swatch { height: 10px; width: 10px; border-radius: 3px; flex: none }
 .faded { opacity: 0.5 }
 #clear { padding: 1px 9px; font-size: 18px }
-#fields { margin-bottom: 12px }
-#fields label { margin-bottom: 6px }
+.fields { margin-bottom: 12px }
+.fields label { margin-bottom: 6px }
 aside label { display: flex; justify-content: space-between; align-items: center; font-size: 13px }
 aside select { width: 100%; margin-bottom: 8px }
 dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 10px; margin: 0; font-size: 12px }
@@ -191,6 +191,7 @@ nav { display: none }
     #motion { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto }
     #motion input[type=range] { grid-column: 1 / -1; grid-row: 1; margin: 0 }
     #motion #motor { max-width: 100% }
+    #motion #rate { max-width: 64px }
 }
 #clock {
     position: absolute;

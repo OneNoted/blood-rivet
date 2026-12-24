@@ -1,0 +1,73 @@
+namespace rivet.sheet
+
+const LINE_WEIGHT: i64 = 350
+const VIEW_WIDTH: i64 = 151_000
+const SECTION_HEIGHT: i64 = 24_000
+
+@derive(Copy)
+struct Scale {
+    drawn: i64 = 1
+    real: i64 = 1
+}
+
+fn Scale.of(scale: Scale, length: i64) -> i64 { rivet.quotient(length * scale.drawn, scale.real) }
+
+const SCALES: [Scale; 23] = [
+    Scale { drawn: 20_000 }, Scale { drawn: 10_000 }, Scale { drawn: 5_000 }, Scale { drawn: 2_000 }, Scale { drawn: 1_000 },
+    Scale { drawn: 500 }, Scale { drawn: 200 }, Scale { drawn: 100 }, Scale { drawn: 50 }, Scale { drawn: 20 },
+    Scale { drawn: 10 }, Scale { drawn: 5 }, Scale { drawn: 4 }, Scale { drawn: 2 }, Scale {},
+    Scale { real: 2 }, Scale { real: 4 }, Scale { real: 5 }, Scale { real: 10 }, Scale { real: 20 },
+    Scale { real: 25 }, Scale { real: 50 }, Scale { real: 100 },
+]
+
+struct View {
+    bounds: rivet.Bounds
+    scale: Scale
+    left: i64
+    right: i64
+    top: i64
+    bottom: i64
+    upper: i64
+    lower: i64
+}
+
+fn View.centered(bounds: rivet.Bounds, thickness: i64, height: i64) -> View {
+    let size = bounds.size()
+    let scale = SCALES[SCALES.len() - 1]
+    for candidate in SCALES {
+        let fits = size.x * candidate.drawn <= VIEW_WIDTH * candidate.real && size.y * candidate.drawn <= height * candidate.real && thickness * candidate.drawn <= SECTION_HEIGHT * candidate.real
+        if fits {
+            scale = candidate
+            break
+        }
+    }
+    let left = 108_000 - scale.of(size.x) / 2
+    let top = 75_000 - scale.of(size.y) / 2
+    let upper = 165_000 - scale.of(thickness) / 2
+    View { bounds, scale, left, right: left + scale.of(size.x), top, bottom: top + scale.of(size.y), upper, lower: upper + scale.of(thickness) }
+}
+
+fn View.too_thin(view: View) -> bool { view.right - view.left < LINE_WEIGHT || view.bottom - view.top < LINE_WEIGHT }
+
+fn View.paper(view: View, p: rivet.Point) -> rivet.Point {
+    rivet.xy(view.left + view.scale.of(p.x - view.bounds.low.x), view.top + view.scale.of(view.bounds.high.y - p.y))
+}
+
+fn View.lowest_at(view: View, corners: [rivet.Point], x: i64) -> i64 {
+    let y = view.top
+    for p in corners { if p.x == x { y = std.num.max(y, view.paper(p).y) } }
+    y
+}
+
+fn View.leftmost_at(view: View, corners: [rivet.Point], y: i64) -> i64 {
+    let x = view.right
+    for p in corners { if p.y == y { x = std.num.min(x, view.paper(p).x) } }
+    x
+}
+
+fn View.crossing(view: View, at: rivet.Fraction) -> i64 {
+    let from_edge = at.numerator - at.denominator * view.bounds.low.x
+    view.left + rivet.quotient(from_edge * view.scale.drawn, at.denominator * view.scale.real)
+}
+
+fn View.height(view: View, z: i64) -> i64 { view.upper + view.scale.of(view.bounds.high.z - z) }

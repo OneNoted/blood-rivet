@@ -1,0 +1,59 @@
+namespace rivet.step
+
+fn File.material(mut file: File, product: Ref, body: Ref, material: rivet.Material) {
+    file.color(body, material.color)
+    let name = file.add("DESCRIPTIVE_REPRESENTATION_ITEM('${material.name}','')")
+    file.property(product, "material property", "material name", name)
+    let gram = file.add("(MASS_UNIT() NAMED_UNIT(*) SI_UNIT($$,.GRAM.))")
+    let centimetre = file.add("(LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.CENTI.,.METRE.))")
+    let mass = file.add("DERIVED_UNIT_ELEMENT($gram,1.)")
+    let volume = file.add("DERIVED_UNIT_ELEMENT($centimetre,-3.)")
+    let unit = file.add("DERIVED_UNIT(($mass,$volume))")
+    let density = file.add("MEASURE_REPRESENTATION_ITEM('density measure',POSITIVE_RATIO_MEASURE(${rivet.mm(material.density)}),$unit)")
+    file.property(product, "material property", "density", density)
+}
+
+priv fn File.property(mut file: File, target: Ref, kind: str, name: str, value: Ref) {
+    let units = file.units
+    let representation = file.add("REPRESENTATION('$name',($value),$units)")
+    let property = file.add("PROPERTY_DEFINITION('$kind','$name',$target)")
+    let _ = file.add("PROPERTY_DEFINITION_REPRESENTATION($property,$representation)")
+}
+
+priv fn File.color(mut file: File, body: Ref, color: str) {
+    let units = file.units
+    let channels = std.text.from_hex(color[1..].clone()) ?? [0, 0, 0]
+    let shares = [rivet.fixed((channel.to_i64() * 1_000_000_000 + 127) / 255, 9) for channel in channels]
+    let rgb = file.add("COLOUR_RGB('',${std.text.join(shares, ",")})")
+    let fill = file.add("FILL_AREA_STYLE_COLOUR('',$rgb)")
+    let area = file.add("FILL_AREA_STYLE('',($fill))")
+    let surface = file.add("SURFACE_STYLE_FILL_AREA($area)")
+    let side = file.add("SURFACE_SIDE_STYLE('',($surface))")
+    let usage = file.add("SURFACE_STYLE_USAGE(.BOTH.,$side)")
+    let style = file.add("PRESENTATION_STYLE_ASSIGNMENT(($usage))")
+    let item = file.add("STYLED_ITEM('color',($style),$body)")
+    let _ = file.add("MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION('',($item),$units)")
+}
+
+fn File.measures(mut file: File, shape: Ref, body: Ref, part: rivet.Part) {
+    let units = file.units
+    let aspect = file.add("SHAPE_ASPECT('','',$shape,.F.)")
+    let target = file.add("PROPERTY_DEFINITION('shape with specific properties','properties for subshape',$aspect)")
+    let representation = file.add("SHAPE_REPRESENTATION('',($body),$units)")
+    let _ = file.add("SHAPE_DEFINITION_REPRESENTATION($target,$representation)")
+    let length = file.millimetre()
+    let square = file.power(length, 2)
+    let cube = file.power(length, 3)
+    let center = part.balance(1.0)
+    let area = file.add("MEASURE_REPRESENTATION_ITEM('surface area measure',AREA_MEASURE(${rivet.six_places(part.surface())}),$square)")
+    let volume = file.add("MEASURE_REPRESENTATION_ITEM('volume measure',VOLUME_MEASURE(${part.volume()}),$cube)")
+    let middle = file.add("CARTESIAN_POINT('centre point',(${rivet.six_places(center.x)},${rivet.six_places(center.y)},${rivet.six_places(center.z)}))")
+    file.property(aspect, "geometric validation property", "surface area", area)
+    file.property(aspect, "geometric validation property", "volume", volume)
+    file.property(aspect, "geometric validation property", "centroid", middle)
+}
+
+priv fn File.power(mut file: File, unit: Ref, power: u64) -> Ref {
+    let element = file.add("DERIVED_UNIT_ELEMENT($unit,$power.)")
+    file.add("DERIVED_UNIT(($element))")
+}

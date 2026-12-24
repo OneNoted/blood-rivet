@@ -1,0 +1,127 @@
+namespace rivet.nest
+
+@derive(Copy)
+pub struct Board {
+    pub width: i64
+    pub height: i64
+    pub gap: i64 = 0
+    pub margin: i64 = 0
+    pub grain: bool = false
+}
+
+pub fn Board.check(board: Board) fails { rivet.Error } {
+    let sides = [board.width, board.height, board.gap, board.margin]
+    let usable = sides.all { side => side >= 0 && side <= rivet.LIMIT }
+    if !usable || board.width <= 2 * board.margin || board.height <= 2 * board.margin { fail .BadBoard }
+}
+
+@derive(Copy, Eq)
+pub struct Blank {
+    pub width: i64
+    pub height: i64
+}
+
+pub fn Blank.laid(blank: Blank, turned: bool) -> Blank {
+    if turned { Blank { width: blank.height, height: blank.width } } else { blank }
+}
+
+pub fn Blank.area(blank: Blank) -> i64 { blank.width * blank.height }
+
+@derive(Copy)
+pub struct Slot {
+    pub sheet: u64
+    pub x: i64
+    pub y: i64
+    pub turned: bool
+}
+
+@derive(Copy)
+priv struct Space {
+    sheet: u64
+    left: i64
+    bottom: i64
+    right: i64
+    top: i64
+}
+
+priv fn Space.within(inner: Space, outer: Space) -> bool {
+    inner.sheet == outer.sheet && outer.left <= inner.left && outer.bottom <= inner.bottom && outer.right >= inner.right && outer.top >= inner.top
+}
+
+priv fn Space.apart(a: Space, b: Space) -> bool {
+    a.sheet != b.sheet || a.left >= b.right || a.bottom >= b.top || a.right <= b.left || a.top <= b.bottom
+}
+
+pub fn pack(board: Board, blanks: [Blank]) -> Vec<Slot> fails { rivet.Error } {
+    board.check()?
+    let free: Vec<Space> = []
+    let slots: Vec<Slot> = []
+    let sheets: u64 = 0
+    for blank in blanks {
+        if blank.width <= 0 || blank.height <= 0 { fail .NoArea }
+        let found = best_corner(board, free, blank)
+        if found.is_none() {
+            let sheet = Space {
+                sheet: sheets
+                left: board.margin
+                bottom: board.margin
+                right: board.width - board.margin + board.gap
+                top: board.height - board.margin + board.gap
+            }
+            found = best_corner(board, [sheet], blank)
+            free.push(sheet)
+            sheets += 1
+        }
+        let slot = found ?? fail .BlankTooLarge { width: blank.width, height: blank.height }
+        let size = blank.laid(slot.turned)
+        slots.push(slot)
+        free = without(free, Space {
+            sheet: slot.sheet
+            left: slot.x
+            bottom: slot.y
+            right: slot.x + size.width + board.gap
+            top: slot.y + size.height + board.gap
+        })
+    }
+    slots
+}
+
+priv fn best_corner(board: Board, free: [Space], blank: Blank) -> Option<Slot> {
+    let best: Option<Slot> = .None
+    let least = (std.i64.MAX, std.i64.MAX)
+    for space in free {
+        for turned in [false, true] {
+            if turned && (board.grain || blank.width == blank.height) { continue }
+            let size = blank.laid(turned)
+            let across = space.right - space.left - size.width - board.gap
+            let up = space.top - space.bottom - size.height - board.gap
+            if across < 0 || up < 0 { continue }
+            let waste = (std.num.min(across, up), std.num.max(across, up))
+            if waste.0 < least.0 || (waste.0 == least.0 && waste.1 < least.1) {
+                least = waste
+                best = .Some(Slot { sheet: space.sheet, x: space.left, y: space.bottom, turned })
+            }
+        }
+    }
+    best
+}
+
+priv fn without(free: Vec<Space>, used: Space) -> Vec<Space> {
+    let kept: Vec<Space> = []
+    let pieces: Vec<Space> = []
+    for space in free {
+        if space.apart(used) {
+            kept.push(space)
+            continue
+        }
+        if space.left < used.left { pieces.push(Space { right: used.left, ..space }) }
+        if space.bottom < used.bottom { pieces.push(Space { top: used.bottom, ..space }) }
+        if used.right < space.right { pieces.push(Space { left: used.right, ..space }) }
+        if used.top < space.top { pieces.push(Space { bottom: used.top, ..space }) }
+    }
+    for i in 0..pieces.len() {
+        let covered = kept.any { other => pieces[i].within(other) } || pieces.view_of()[i + 1..].any { other => pieces[i].within(other) }
+        if !covered { kept.push(pieces[i]) }
+    }
+    kept
+}

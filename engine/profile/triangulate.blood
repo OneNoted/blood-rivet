@@ -1,0 +1,110 @@
+namespace rivet
+
+const SLIVER_HEIGHT_SQUARED: f64 = 16.0
+const REFINEMENTS: u64 = 8
+
+fn clip_ears(corners: [Point], path: Vec<u64>) -> Vec<Triangle> fails { Error } {
+    let left = path.len()
+    let xs = [corners[i].x for i in path]
+    let lineup = Lineup.new(xs)
+    let live = Vec.filled(left, true)
+    let next = [(i + 1) % left for i in 0..left]
+    let cap: Vec<Triangle> = []
+    let a: u64 = 0
+    let misses: u64 = 0
+    while left >= 3 {
+        let b = next[a]
+        let c = next[b]
+        let ear = Triangle { a: path[a], b: path[b], c: path[c] }
+        if is_ear(corners, path, lineup, live, ear) {
+            cap.push(ear)
+            next[a] = c
+            live[b] = false
+            left -= 1
+            misses = 0
+            a = c
+        } else {
+            misses += 1
+            if misses == left { fail .CannotTriangulate }
+            a = b
+        }
+    }
+    cap
+}
+
+priv fn is_ear(corners: [Point], path: [u64], lineup: Lineup, live: [bool], ear: Triangle) -> bool {
+    let a = corners[ear.a]
+    let b = corners[ear.b]
+    let c = corners[ear.c]
+    if turn(a, b, c) <= 0 { return false }
+    let bounds = Bounds.of([a, b, c])
+    for place in lineup.between(bounds.low.x, bounds.high.x) {
+        let corner = path[place.index]
+        if !live[place.index] || corner == ear.a || corner == ear.b || corner == ear.c { continue }
+        let p = corners[corner]
+        if p.y >= bounds.low.y && p.y <= bounds.high.y && in_triangle(a, b, c, p) { return false }
+    }
+    true
+}
+
+fn refine(mut cap: Vec<Triangle>, corners: [Point]) {
+    for _ in 0..REFINEMENTS {
+        if !flip_slivers(mut cap, corners) { return }
+    }
+}
+
+priv fn flip_slivers(mut cap: Vec<Triangle>, corners: [Point]) -> bool {
+    let count = corners.len()
+    let heights = [height_squared(corners, t) for t in cap]
+    if heights.all({ height => height >= SLIVER_HEIGHT_SQUARED }) { return false }
+    let across: Map<u64, u64> = Map.new()
+    for i in 0..cap.len() {
+        let t = cap[i]
+        for _ in 0..3 {
+            across.insert(count * t.b + t.a, i)
+            t = t.rotated()
+        }
+    }
+    let changed = Vec.filled(cap.len(), false)
+    for i in 0..cap.len() {
+        if changed[i] || heights[i] >= SLIVER_HEIGHT_SQUARED { continue }
+        let best = heights[i]
+        let flip: Option<(u64, Triangle, Triangle)> = .None
+        let t = cap[i]
+        for _ in 0..3 {
+            t = t.rotated()
+            let j = across.lookup(count * t.a + t.b) ?? continue
+            if changed[j] { continue }
+            let far = cap[j].corner_off(t.a, t.b)
+            let first = Triangle { a: t.c, b: t.a, c: far }
+            let second = Triangle { a: t.c, b: far, c: t.b }
+            let height = height_squared(corners, first).min(height_squared(corners, second))
+            if height > best {
+                best = height
+                flip = .Some((j, first, second))
+            }
+        }
+        if flip is .Some((j, first, second)) {
+            cap[i] = first
+            cap[j] = second
+            changed[i] = true
+            changed[j] = true
+        }
+    }
+    changed.contains(true)
+}
+
+priv fn Triangle.corner_off(t: Triangle, a: u64, b: u64) -> u64 {
+    if t.a != a && t.a != b { t.a } else if t.b != a && t.b != b { t.b } else { t.c }
+}
+
+priv fn height_squared(corners: [Point], t: Triangle) -> f64 {
+    let a = corners[t.a]
+    let b = corners[t.b]
+    let c = corners[t.c]
+    let area = turn(a, b, c).to_f64()
+    if area <= 0.0 { return 0.0 }
+    let sides = [a.minus(b).plan_square(), b.minus(c).plan_square(), c.minus(a).plan_square()]
+    let longest = std.num.max(sides[0], std.num.max(sides[1], sides[2]))
+    area * area / longest.to_f64()
+}

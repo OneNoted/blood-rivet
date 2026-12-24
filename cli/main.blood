@@ -1,0 +1,17 @@
+namespace rivet.cli
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } { answer(std.os.args()) }
+
+fn answer(words: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+    let command = try { cli.parse<Command>(words)? } catch { usage => return cli.report(usage) }
+    try { run(command)?.status() } catch {
+        std.sys.IoError { path, kind } => {
+            std.sys.Stdio.eprintln("rivet: ${if path.is_empty() { "standard output" } else { path }}: $kind")
+            3
+        },
+        error => {
+            std.sys.Stdio.eprintln("rivet: ${error.message()}")
+            2
+        },
+    }
+}

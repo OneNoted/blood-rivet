@@ -1,0 +1,42 @@
+namespace rivet
+
+priv fn wheel(gear: str) -> str { "part wheel\ngear 0 0 $gear\nbore 0 0 2 24\nextrude 4" }
+
+test "the flank passes the pitch circle at the asked tooth thickness" {
+    let part = built(wheel("2 20 0.12 6"), [])?.parts[0].clone()
+    let corners = part.profile.ring(0)
+    assert part.gear.get()?.teeth == 20 && part.profile.holes() == 1 && corners.len() == 360
+    assert corners[4] == polar(ORIGIN, 20_000.0, 120.0 / 40_000.0 - std.f64.PI / 40.0)
+    assert corners[8] == xy(22_000, 0)
+    for i in 0..180 { assert corners[i].plus(corners[180 + i]) == ORIGIN }
+}
+
+test "large wheels start their involute above the base circle" {
+    let profile = built(wheel("1.5 48 0.08 4 90"), [])?.parts[0].profile.clone()
+    assert profile.ring(0).len() == 576 && profile.corners[5] == xy(0, 37_500)
+}
+
+test "every flank point lies on the involute of its base circle" (seed: u64) {
+    let random = std.rand.seeded(seed)
+    let gear = Gear { center: ORIGIN, module: random.range_i64(500, 4_000), teeth: random.range_u64(18, 60), thinning: 100, segments: 4, phase: Angle {} }
+    let teeth = gear.teeth.to_f64()
+    let pitch = gear.module.to_f64() * teeth / 2.0
+    let base = pitch * (std.f64.PI / 9.0).cos()
+    let half = (std.f64.PI * gear.module.to_f64() / 2.0 - 100.0) / (2.0 * pitch) + (std.f64.PI / 9.0).tan() - std.f64.PI / 9.0
+    let corners = gear.outline()?
+    let stride = corners.len() / gear.teeth
+    for i in 0..stride {
+        let p = corners[i]
+        let radius = p.length()
+        if radius <= base + 1.0 || p.y >= 0 { continue }
+        let roll = ((radius * radius - base * base) / (base * base)).sqrt()
+        let angle = roll - roll.atan() - half
+        assert polar(ORIGIN, radius, angle).minus(p).length() < 2.0
+    }
+}
+
+test "gears that cannot be cut are refused at their line" {
+    for gear in ["0 18 0 4", "1 17 0 6", "1 20.25 0 6", "1 32 -1 4", "1 20 4 6", "1 18 0 1", "1 18 0 4.5", "1 128 0 10", "100 20 0 4", "1 20"] {
+        assert refusal(wheel(gear), [])?.starts_with("line 2:")
+    }
+}

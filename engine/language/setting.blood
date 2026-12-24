@@ -1,0 +1,30 @@
+namespace rivet
+
+@derive(Eq)
+pub struct Setting {
+    pub name: str
+    pub value: i64
+}
+
+pub fn Setting.parse(text: str) -> Option<Setting> {
+    let pair = text.split_once("=") ?? return .None
+    if !is_name(pair.before) { return .None }
+    let value = parse_length(pair.after) ?? return .None
+    .Some(Setting { name: pair.before.clone(), value })
+}
+
+impl cli.Value for Setting {
+    fn kind() -> cli.Kind { .One }
+
+    fn read(move texts: Vec<str>) -> Setting fails { cli.ValueError } {
+        let text = cli.internal.last(texts)
+        Setting.parse(text) ?? fail cli.ValueError { text, expected: "NAME=VALUE, such as width=40.5" }
+    }
+
+    fn choices() -> Vec<str> { [] }
+}
+
+fn setting_for(settings: Vec<Setting>, name: str) -> Option<i64> {
+    let index = settings.find_index({ setting => setting.name == name }) ?? return .None
+    .Some(settings[index].value)
+}

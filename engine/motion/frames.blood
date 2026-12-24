@@ -22,9 +22,13 @@ pub fn Travel.frames(travel: Travel, model: rivet.Model) -> Vec<Frame> fails { r
     [Frame { index, input: motor.low + rivet.quotient(range * index.to_i64(), count) } for index in 0..travel.intervals + 1]
 }
 
-pub fn Travel.pose(travel: Travel, mut model: rivet.Model, frame: Frame) fails { rivet.Error } {
-    model.motors[travel.motor.index].value = frame.input
-    try { model.solve()? } catch {
-        error => fail .AtFrame { frame: frame.index, input: frame.input, unit: model.motor(travel.motor).unit, error },
+pub fn Travel.run(travel: Travel, model: rivet.Model, visit: (Frame, rivet.Model) -> () fails E) fails { rivet.Error, E } {
+    let posed = model.clone()
+    for frame in travel.frames(model)? {
+        posed.motors[travel.motor.index].value = frame.input
+        try { posed.solve()? } catch {
+            error => fail .AtFrame { frame: frame.index, input: frame.input, unit: model.motor(travel.motor).unit, error },
+        }
+        visit(frame, posed)?
     }
 }

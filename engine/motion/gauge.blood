@@ -39,11 +39,7 @@ fn Gauging.read(mut gauging: Gauging, posed: rivet.Model) fails { rivet.Error } 
 }
 
 pub fn gauge(model: rivet.Model, travel: Travel, probe: Probe) -> Gauging fails { rivet.Error } {
-    let posed = model.clone()
     let gauging = Gauging.new(probe)
-    for frame in travel.frames(model)? {
-        travel.pose(mut posed, frame)?
-        gauging.read(posed)?
-    }
+    travel.run(model) { _, posed => gauging.read(posed)? }?
     gauging
 }

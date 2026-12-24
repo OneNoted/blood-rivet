@@ -51,7 +51,7 @@ pub struct Cutting {
 
 @derive(cli.Command)
 pub struct Motion {
-    @cli.Command(positional: true)
+    @cli.Command(positional: true, help: "Motor to run")
     motor: str
     @cli.Command(positional: true, help: "Steps over the range of the motor, 1 to 720")
     intervals: u64
@@ -59,9 +59,9 @@ pub struct Motion {
 
 @derive(cli.Command)
 pub struct Pair {
-    @cli.Command(positional: true)
+    @cli.Command(positional: true, help: "Name of an instance")
     first: str
-    @cli.Command(positional: true)
+    @cli.Command(positional: true, help: "Name of another instance")
     second: str
     @cli.Command(positional: true, allow_hyphen_values: true, help: "Required gap: millimetres or an expression")
     required: str
@@ -71,7 +71,7 @@ pub struct Pair {
 pub struct Stock {
     @cli.Command(positional: true, help: "Width of the board in millimetres")
     width: Length
-    @cli.Command(positional: true)
+    @cli.Command(positional: true, help: "Height in millimetres")
     height: Length
     @cli.Command(positional: true, help: "Distance between two pieces")
     gap: Length
@@ -126,9 +126,9 @@ pub enum Command {
     @cli.Command(help: "Measure the gap between two instances")
     Gap {
         source: Source
-        @cli.Command(positional: true)
+        @cli.Command(positional: true, help: "Name of an instance")
         first: str
-        @cli.Command(positional: true)
+        @cli.Command(positional: true, help: "Name of another instance")
         second: str
         given: Given
     }
@@ -148,9 +148,9 @@ pub enum Command {
     @cli.Command(help: "Check how two gears mesh")
     Mesh {
         source: Source
-        @cli.Command(positional: true)
+        @cli.Command(positional: true, help: "Instance of the driving gear")
         driver: str
-        @cli.Command(positional: true)
+        @cli.Command(positional: true, help: "Instance of the driven gear")
         follower: str
         given: Given
     }
@@ -163,9 +163,9 @@ pub enum Command {
     Track {
         source: Source
         motion: Motion
-        @cli.Command(positional: true)
+        @cli.Command(positional: true, help: "Name of the instance to follow")
         instance: str
-        @cli.Command(positional: true)
+        @cli.Command(positional: true, help: "Datum of that instance, such as origin")
         datum: str
         given: Given
     }
@@ -229,7 +229,7 @@ pub enum Command {
         source: Source
         target: Target
         motion: Motion
-        @cli.Command(positional: true)
+        @cli.Command(positional: true, help: "Name of a slider")
         slider: str
         given: Given
     }
@@ -289,11 +289,11 @@ pub enum Command {
     }
     @cli.Command(help: "Measure a rectangular block")
     Block {
-        @cli.Command(positional: true)
+        @cli.Command(positional: true, help: "Width in millimetres")
         width: Length
-        @cli.Command(positional: true)
+        @cli.Command(positional: true, help: "Depth in millimetres")
         depth: Length
-        @cli.Command(positional: true)
+        @cli.Command(positional: true, help: "Height in millimetres")
         height: Length
     }
 }

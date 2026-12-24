@@ -17,11 +17,10 @@ pub fn assembly(model: rivet.Model, chosen: [rivet.InstanceId]) -> str {
     let name = model.design ?? "Assembly"
     let file = File.new(name)
     let frames = [file.occurrence_frame(model.instance(id).pose) for id in chosen]
-    let axes = [file.origin]
-    let all = std.slice.to_vec(axes)
-    all.append_copy(frames)
+    let axes: Vec<Ref> = [file.origin]
+    axes.append_copy(frames)
     let units = file.units
-    let representation = file.add("SHAPE_REPRESENTATION('',${listed(all)},$units)")
+    let representation = file.add("SHAPE_REPRESENTATION('',${listed(axes)},$units)")
     let root = file.product(name, representation)
     let products: Vec<Option<Product>> = Vec.filled(model.parts.len(), .None)
     for i in 0..chosen.len() {

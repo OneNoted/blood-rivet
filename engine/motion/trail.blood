@@ -21,11 +21,9 @@ pub struct Trail {
 }
 
 pub fn trail(model: rivet.Model, travel: Travel, socket: rivet.Socket, probe: Option<Probe>) -> Trail fails { rivet.Error } {
-    let posed = model.clone()
     let trail = Trail { motor: travel.motor, socket, samples: [], bounds: model.bounds()?, collisions: [], affected: 0, gauge: .None }
     let running: Vec<u64> = []
-    for frame in travel.frames(model)? {
-        travel.pose(mut posed, frame)?
+    travel.run(model) { frame, posed =>
         let bounds = posed.bounds()?
         if frame.index == 0 { trail.bounds = bounds }
         trail.bounds.include(bounds.low)
@@ -33,8 +31,8 @@ pub fn trail(model: rivet.Model, travel: Travel, socket: rivet.Socket, probe: Op
         trail.samples.push(Sample { frame, pose: posed.frame(socket) })
         running = trail.collide(running, frame.index, posed.contacts())
         if !running.is_empty() { trail.affected += 1 }
-        if trail.collisions.len() > MAX_ROWS { fail .TooManyRows }
-    }
+        if trail.collisions.len() > MAX_ROWS { fail rivet.Error.TooManyRows }
+    }?
     if probe is .Some(pair) { trail.gauge = .Some(gauge(model, travel, pair)?) }
     trail
 }

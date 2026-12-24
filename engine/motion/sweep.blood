@@ -8,16 +8,14 @@ pub struct Contacts {
 }
 
 pub fn sweep(model: rivet.Model, travel: Travel) -> Vec<Contacts> fails { rivet.Error } {
-    let posed = model.clone()
     let rows: u64 = 0
     let found: Vec<Contacts> = []
-    for frame in travel.frames(model)? {
-        travel.pose(mut posed, frame)?
+    travel.run(model) { frame, posed =>
         let hits = posed.contacts()
         rows += hits.len()
-        if rows > MAX_ROWS { fail .TooManyRows }
+        if rows > MAX_ROWS { fail rivet.Error.TooManyRows }
         found.push(Contacts { frame, hits })
-    }
+    }?
     found
 }
 
@@ -28,12 +26,8 @@ pub struct Sample {
 }
 
 pub fn track(model: rivet.Model, travel: Travel, socket: rivet.Socket) -> Vec<Sample> fails { rivet.Error } {
-    let posed = model.clone()
     let samples: Vec<Sample> = []
-    for frame in travel.frames(model)? {
-        travel.pose(mut posed, frame)?
-        samples.push(Sample { frame, pose: posed.frame(socket) })
-    }
+    travel.run(model) { frame, posed => samples.push(Sample { frame, pose: posed.frame(socket) }) }?
     samples
 }
 
@@ -53,16 +47,15 @@ pub struct Stroke {
 pub fn strokes(model: rivet.Model, travel: Travel) -> Vec<Stroke> fails { rivet.Error } {
     let linked = [id for id in model.instance_ids() if model.instance(id).joint is .Slider | .Span]
     if linked.is_empty() { fail .NoLinkage }
-    let frames = travel.frames(model)?
-    if linked.len() * frames.len() > MAX_ROWS { fail .TooManyRows }
-    let posed = model.clone()
+    if linked.len() * (travel.intervals + 1) > MAX_ROWS { fail .TooManyRows }
     let strokes: Vec<Stroke> = []
-    for frame in frames {
-        travel.pose(mut posed, frame)?
-        for id in linked {
-            let link: Link = if posed.instance(id).joint is .Slider { rail, .. } { .Slider { slide: posed.slide(id)?, rail } } else { .Span(posed.reach(id)?) }
-            strokes.push(Stroke { frame, instance: id, angle: posed.instance(id).pose.angle, link })
-        }
-    }
+    travel.run(model) { frame, posed =>
+        for id in linked { strokes.push(Stroke { frame, instance: id, angle: posed.instance(id).pose.angle, link: link_of(posed, id)? }) }
+    }?
     strokes
+}
+
+priv fn link_of(posed: rivet.Model, id: rivet.InstanceId) -> Link fails { rivet.Error } {
+    let .Slider { rail, .. } = posed.instance(id).joint else { return .Span(posed.reach(id)?) }
+    .Slider { slide: posed.slide(id)?, rail }
 }

@@ -1,6 +1,6 @@
 # Rivet model reference
 
-A .riv file describes a part library and optionally an assembly. Start with [a fork](../examples/fork.riv), [a geared reducer](../examples/reducer.riv) or [a linkage](../examples/ram.riv). Use `rivet check examples/fork.riv` to validate a design. The same reader runs before every export.
+A .riv file describes a part library and optionally an assembly. New to it? Read [write a part](parts.md) first. The examples include [a fork](../examples/fork.riv), [a pair of gears](../examples/gears.riv) and [a linkage](../examples/ram.riv). Use `rivet check examples/fork.riv` to validate a design. The same reader runs before every export.
 
 Each instruction occupies a line. Lines that start with # are comments. Separate fields with whitespace and keep each expression in a single field. Names start with an ASCII letter, then use letters, digits or underscores, up to 64 characters. They are case sensitive. Square brackets here mark optional fields.
 
@@ -16,7 +16,7 @@ require LEFT OP RIGHT [MESSAGE]
 material NAME DENSITY_G_CM3 RRGGBB
 ```
 
-A design name is optional and fits 24 characters. Expressions can use existing dimensions, decimal literals, parentheses, unary signs and ordinary arithmetic. Use leading zeros in fractions. Write `0.5` for half a millimetre. Each intermediate result must fit the 0.001 grid between −1000 and 1000. For example, `1/3*3` fails where `3/3` succeeds. The expression limit is 256 bytes with up to 32 levels of parentheses or unary signs. Free text after a requirement appears if its comparison fails. Use any of `< <= == != >= >`.
+A design name is optional and fits 24 characters. Expressions can use existing dimensions, decimal literals, parentheses, unary signs and ordinary arithmetic. Use leading zeros in fractions. Write `0.5` for half a millimetre. Each intermediate result must fit the 0.001 grid between −1000 and 1000. For example, `1/3*3` fails where `3/3` succeeds. Where an instruction takes an angle, products and quotients are rounded to the nearest 0.001 degree instead, so `180/41` is accepted there. The expression limit is 256 bytes with up to 32 levels of parentheses or unary signs. Free text after a requirement appears if its comparison fails. Use any of `< <= == != >= >`.
 
 Pass a literal override such as `width=45` or `turn=90` after the positional arguments. Parameters and motors accept overrides. A let binding always follows its inputs.
 
@@ -53,7 +53,7 @@ slider ID PART LOCAL GUIDE AXIS TARGET PIN REACH forward|backward LOW HIGH
 span ID PART FIRST LAST SOURCE ANCHOR TARGET PIN
 ```
 
-A placement rotates around local Z then translates. A mate aligns the local datum to the parent's remote datum with optional twist. A slider moves on the X axis of the guide datum and stays the specified planar distance from the target pin. Stops are inclusive. A span connects a pair of pins with a rigid bar. See [the linkage guide](releases/v0.13.0.md) for branch and rounding rules.
+A placement rotates around local Z then translates. A mate aligns the local datum to the parent's remote datum with optional twist. A slider moves on the X axis of the guide datum and stays the specified planar distance from the target pin. Stops are inclusive. A span connects a pair of pins with a rigid bar. See [sliders and connecting rods](assemblies.md#sliders-and-connecting-rods). The heights of the two pins must match the rod exactly. Their distance may differ by two micrometres, which allows for rounding.
 
 The assembly may have up to 128 instances and 65,536 triangles in total. Every placed vertex must stay inside ±1000 mm on each axis. A pose that collapses or inverts a cap triangle during rounding fails validation. The A4 assembly plate fits twelve items. Use the interactive viewer or STEP for a larger assembly.
 

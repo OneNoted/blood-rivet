@@ -117,6 +117,25 @@ try {
     };
     assert.deepEqual(await open(link.slice(link.indexOf("#"))), {name: "Gears", notice: "", teeth: "61.000", safe: true});
     assert.deepEqual(await open(own.link.slice(own.link.indexOf("#"))), {name: "plate", notice: "", safe: true});
+    const studio = await browser.open(home + "studio/#ram", 1280, 800);
+    const picked = await studio.evaluate(async () => {
+        const rest = () => new Promise(done => setTimeout(done, 400));
+        const names = [];
+        const look = () => names.push(document.getElementById("project").textContent + "/" + document.getElementById("example").value);
+        while (document.body.dataset.ready !== "studio") await rest();
+        const dropped = new DataTransfer();
+        dropped.items.add(new File(["part disk\ncircle 0 0 3 6\nextrude 1"], "disk.riv"));
+        document.getElementById("stage").dispatchEvent(new DragEvent("drop", {dataTransfer: dropped}));
+        await rest();
+        look();
+        document.getElementById("example").value = "ram";
+        document.getElementById("example").onchange();
+        await rest();
+        look();
+        return names;
+    });
+    assert.deepEqual(picked, ["disk/", "Thistle/ram"]);
+    await studio.close();
     const {pack} = await import("../site/link.js");
     const bad = await open("#model=" + await pack({source: `part ${hostile}`, trail: {motor: hostile, intervals: 3, instance: hostile, datum: hostile}}));
     assert(bad.safe && bad.notice.startsWith("line 1: "));

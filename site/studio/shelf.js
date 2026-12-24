@@ -50,7 +50,11 @@ async function follow() {
 addEventListener("hashchange", follow);
 await follow();
 
-picker.onchange = () => { location.hash = picker.value; };
+picker.onchange = () => {
+    if (location.hash === "#" + picker.value) follow();
+    else location.hash = picker.value;
+};
+el("stage").addEventListener("drop", () => { picker.value = ""; });
 el("own").onchange = async () => {
     const [file] = el("own").files;
     if (file) open("", {source: await file.text()});

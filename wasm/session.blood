@@ -71,7 +71,7 @@ priv fn Session.answer(mut session: Session, request: Request) -> Vec<u8> fails 
         .Export { format, instances } => {
             let .Some(model) = session.model else { fail .NoParts }
             if instances.is_empty() || model.instances.is_empty() { return rivet.files.write(model, rivet.files.Subject.everything(model)?, format)? }
-            if instances.any({ id => id.index >= model.instances.len() }) { fail .NothingPlaced }
+            for id in instances { if id.index >= model.instances.len() { fail .Unknown { kind: .Instance, name: "${id.index}" } } }
             rivet.files.write(model, .Instances(instances.clone()), format)?
         },
     }

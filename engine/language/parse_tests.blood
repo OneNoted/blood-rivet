@@ -43,7 +43,7 @@ test "statements come in the order of the model" {
     assert refusal("${PEG}param x 1", [])? == "line 6: param belongs before the first part"
     assert refusal("${placed}part b", [])? == "line 7: part belongs before the first placement"
     assert refusal("${placed}motor m 0 0 9\nplace b peg 0 0 0", [])? == "line 8: place belongs before the first motor"
-    assert refusal("${PEG}motor m 0 0 9", [])?.contains("places no instance")
+    assert refusal("${PEG}motor m 0 0 9", [])?.contains("no part is placed")
 }
 
 test "requirements hold for derived dimensions and explain themselves" {

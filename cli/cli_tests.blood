@@ -128,7 +128,7 @@ test "input has a size limit" {
 test "a refusal names the file, whatever found it" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture } {
         prepare()?
-        for (line, problem) in [("clash peg.riv", "the model places no instance"), ("gap pads.riv near near", "name two different instances"), ("nest peg.riv 9 9 0 0 --sets 0", "a run cuts 1 to 256 pieces")] {
+        for (line, problem) in [("clash peg.riv", "no part is placed: add a line such as place NAME PART 0 0 0"), ("gap pads.riv near near", "name two different instances"), ("nest peg.riv 9 9 0 0 --sets 0", "a run cuts 1 to 256 pieces")] {
             assert said(line)? == "rivet: ${line.split_whitespace()[1]}: $problem\n[2]"
         }
         std.sys.Stdio.Capture.feed_text("part a\n")
@@ -166,7 +166,7 @@ test "a scene follows its trail and guard" {
         prepare()?
         assert said("scene timer.riv - --trail time:4:second:origin")?.contains("\"samples\":[{\"frame\":{\"index\":0,\"input\":0},\"pose\":{\"origin\":{\"x\":0,\"y\":0,\"z\":0},\"angle\":0}}")
         assert said("scene pads.riv - --gauge near:far:1")?.ends_with("[2]") && said("scene pads.riv - --trail time:4:second")?.contains("MOTOR:INTERVALS:INSTANCE:DATUM")
-        assert said("scene pair.riv -")?.contains("places no instance")
+        assert said("scene pair.riv -")?.contains("no part is placed")
     }
 }
 
@@ -195,7 +195,7 @@ test "a page carries the changed source safely" {
         assert page.count("</script>") == PAGE.count("</script>")
         std.sys.write_text("strict.riv", "param size 0\nrequire size > 1\n$PEG")?
         assert said("view strict.riv - size=2")?.contains("param size 2.000\\n") && said("view strict.riv -")?.ends_with("[2]")
-        assert said("view pair.riv - ")?.contains("places no instance") && said("view odd.riv - --trail day:4:second:origin")?.contains("unknown motor day")
+        assert said("view pair.riv - ")?.contains("no part is placed") && said("view odd.riv - --trail day:4:second:origin")?.contains("unknown motor day")
     }
 }
 

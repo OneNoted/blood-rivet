@@ -40,7 +40,7 @@ test "a plate shows interference and refuses empty views" {
     let sheet = plate(rivet.built(rivet.SWINGING_BAR, ["alpha=90"])?, plane(.X, 0))?
     assert sheet.contains(">1 overlap</text>") && sheet.contains("class=\"alarm\"")
     assert trouble(try plate(rivet.built(rivet.PADS, [])?, plane(.Y, 2_000))).contains("misses")
-    assert trouble(try plate(rivet.built(rivet.PAIR, [])?, plane(.Y, 2_000))).contains("no instance")
+    assert trouble(try plate(rivet.built(rivet.PAIR, [])?, plane(.Y, 2_000))).contains("no part is placed")
 }
 
 test "a stroke diagram marks its stops and extremes" {

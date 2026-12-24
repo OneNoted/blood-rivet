@@ -3,8 +3,8 @@ import {activeTrail, drawBackground, drawOverlay, drawTrail, trailBounds} from "
 import {drawGauge} from "./gauge.js";
 
 const finishes = [
-    "#52b7b2", "#e7ae56", "#ee8164", "#86aed4", "#bfb2e4", "#c5cf77",
-    "#de97b7", "#77bea1", "#d0ae86", "#8cabc0", "#cbcdde", "#ffd9a3"
+    "#e7ae56", "#ee8164", "#86aed4", "#bfb2e4", "#c5cf77", "#de97b7",
+    "#d0ae86", "#8cabc0", "#cbcdde", "#ffd9a3", "#52b7b2", "#77bea1"
 ];
 
 export const turnAngle = Math.PI / 180;

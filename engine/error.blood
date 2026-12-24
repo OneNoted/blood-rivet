@@ -272,7 +272,7 @@ pub fn Error.message(e: Error) -> str {
         .NoVolume => "a closed shell has no volume",
 
         .ChoosePart { names } => "choose one part with --part: $names",
-        .NothingPlaced => "the model places no instance",
+        .NothingPlaced => "no part is placed: add a line such as place NAME PART 0 0 0",
         .AssemblyTooLarge => "an assembly has at most $MAX_INSTANCES instances and $MAX_TRIANGLES triangles",
         .SameInstance => "name two different instances",
         .RotationCollapses => "this rotation collapses a triangle on the micron grid",

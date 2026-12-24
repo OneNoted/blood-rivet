@@ -55,7 +55,7 @@ test "strokes list travel, margins and pressure at every frame" {
     let model = rivet.built(rivet.LINKAGE, [])?
     let found = strokes(model, run("swing", 4, model)?)?
     assert found.len() == 10
-    let .Slider { slide, rail } = found[2].link else { return }
+    let .Slider { slide, rail } = found[2].link else { fail rivet.Error.NoLinkage }
     assert slide.travel == 4_000 && rail.high - slide.travel == 4_000 && rivet.six_places(slide.pressure) == "36.869898"
     assert found[3].angle.millidegrees == -36_870 && found[3].link is .Span(_)
     let timed = rivet.built("${rivet.CRANK}slider shoe pin origin frame axis crank throw 3 backward -6 6\nmotor seconds 0 0 60 s\ndrive crank seconds 6 1", [])?

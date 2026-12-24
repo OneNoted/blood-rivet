@@ -81,6 +81,7 @@ function build(fresh = false) {
             doc.pose();
         }
         refusal = null;
+        controls();
         summary(Math.max(1, Math.round(performance.now() - start)));
         aim(!fresh);
         carry();
@@ -358,7 +359,6 @@ async function choose(name, fresh = false) {
     grips();
     listing();
     build(true);
-    controls();
     el("file").scrollTop = 0;
 }
 

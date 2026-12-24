@@ -210,6 +210,13 @@ pub fn Model.mesh(model: Model, chosen: [InstanceId]) -> Mesh {
     mesh
 }
 
+pub fn Motor.turn_to(mut motor: Motor, value: i64) fails { Error } {
+    if value < motor.low || value > motor.high {
+        fail .MotorOutOfRange { name: motor.name.clone(), low: motor.low, high: motor.high, unit: motor.unit }
+    }
+    motor.value = value
+}
+
 pub fn Unit.input_name(unit: Unit) -> str {
     match unit {
         .Deg => "degrees",

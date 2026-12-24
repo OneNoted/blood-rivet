@@ -78,10 +78,20 @@ priv fn Session.answer(mut session: Session, request: Request) -> Vec<u8> fails 
 }
 
 priv fn pose(mut model: rivet.Model, motors: Vec<i64>) -> Posed fails { rivet.Error } {
-    if motors.len() != model.motors.len() { fail .Unknown { kind: .Motor, name: "${motors.len()}" } }
-    for i in 0..motors.len() { model.motors[i].value = motors[i] }
-    model.solve()?
+    if motors.len() != model.motors.len() { fail .MotorCount { motors: model.motors.len() } }
+    let before = [motor.value for motor in model.motors]
+    try { turn(mut model, motors)? } catch {
+        error => {
+            turn(mut model, before)?
+            fail error
+        },
+    }
     let places: Vec<rivet.scene.Place> = []
     for id in model.instance_ids() { places.push(rivet.scene.place(model, id)?) }
     Posed { places, contacts: model.contacts() }
+}
+
+priv fn turn(mut model: rivet.Model, values: Vec<i64>) fails { rivet.Error } {
+    for i in 0..values.len() { model.motors[i].turn_to(values[i])? }
+    model.solve()?
 }

@@ -123,6 +123,7 @@ pub enum Error {
     NoSharedPoint
 
     TooManyMotors
+    MotorCount { motors: u64 }
     UnknownUnit { word: str }
     BadMotorRange { name: str }
     MotorOutOfRange { name: str, low: i64, high: i64, unit: Unit }
@@ -287,6 +288,7 @@ pub fn Error.message(e: Error) -> str {
         .NoSharedPoint => "the contact has no common point on the micron grid",
 
         .TooManyMotors => "an assembly has at most $MAX_MOTORS motors",
+        .MotorCount { motors } => "the model has $motors motors: name a value for each",
         .UnknownUnit { word } => "$word is not a unit: use deg, s or min",
         .BadMotorRange { name } => "motor $name needs low < high and a value between them",
         .MotorOutOfRange { name, low, high, unit } => "motor $name is out of its range ${mm(low)} to ${mm(high)} ${unit.input_name()}",

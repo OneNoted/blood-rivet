@@ -33,6 +33,19 @@ test "a pose that leaves the work area names its instance" {
     assert refusal.error.instance == .Some("tip") && refusal.error.line == .Some(10)
 }
 
+test "a refused pose leaves the model where it stood" {
+    let session = Session {}
+    let _ = asked(mut session, build(ARM.replace("place base bar 0 0 0", "place base bar 0 985 0"), []))
+    let everything: Request = .Export { format: .Obj, instances: [] }
+    let _ = asked(mut session, .Pose { motors: [-45_000] })
+    let before = asked(mut session, everything)
+    let wrong: Vec<Vec<i64>> = [[90_000], [90_001], [std.i64.MAX], [std.i64.MIN], [0, 0]]
+    for motors in wrong {
+        assert asked(mut session, .Pose { motors: motors.clone() }).starts_with("{\"error\"")
+        assert asked(mut session, everything) == before
+    }
+}
+
 test "files come out in the pose that is shown" {
     let session = Session {}
     let _ = asked(mut session, build(ARM, []))

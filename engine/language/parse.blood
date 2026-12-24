@@ -150,8 +150,9 @@ priv fn Builder.motor(mut builder: Builder, mut line: Line) fails { Error } {
     let unit = if line.more() { line.unit()? } else { Unit.Deg }
     if low >= high || usual < low || usual > high { fail .BadMotorRange { name } }
     let value = setting_for(builder.settings, name) ?? usual
-    if value < low || value > high { fail .MotorOutOfRange { name, low, high, unit } }
-    builder.model.motors.push(Motor { name, line: line.number, unit, value, low, high })
+    let motor = Motor { name, line: line.number, unit, value: usual, low, high }
+    motor.turn_to(value)?
+    builder.model.motors.push(motor)
 }
 
 priv fn Line.unit(mut line: Line) -> Unit fails { Error } {

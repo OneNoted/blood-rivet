@@ -17,17 +17,21 @@ pub fn Model.edited(model: Model, source: str, changes: Vec<Change>) -> str {
     for change in changes {
         match change {
             .Set { name, value } => {
-                for input in model.inputs { if input.name == name { rewrite(mut lines, input.line, SETTING_WORD, [input.value], [value]) } }
-                for motor in model.motors { if motor.name == name { rewrite(mut lines, motor.line, SETTING_WORD, [motor.value], [value]) } }
+                for input in model.inputs { if input.name == name { rewrite(mut lines, input.line, SETTING_WORD, [.None], [value]) } }
+                for motor in model.motors { if motor.name == name { rewrite(mut lines, motor.line, SETTING_WORD, [.None], [value]) } }
             },
             .Place { instance, pose } => {
-                if model.instances.is_empty() { lines.insert(lines.len() - 1, "place $instance ${model.parts[0].name} ${pose.origin.show()} ${pose.angle.show()}") ?? () }
+                if model.instances.is_empty() {
+                    if lines[lines.len() - 1].is_empty() { lines.truncate(lines.len() - 1) }
+                    lines.push("place $instance ${model.parts[0].name} ${pose.origin.show()} ${pose.angle.show()}")
+                    lines.push("")
+                }
                 for item in model.instances {
-                    if item.name == instance && (item.joint is .Fixed(at)) { rewrite(mut lines, item.line, PLACE_WORD, numbers_of(at), numbers_of(pose)) }
+                    if item.name == instance && (item.joint is .Fixed(at)) { rewrite(mut lines, item.line, PLACE_WORD, [.Some(number) for number in numbers_of(at)], numbers_of(pose)) }
                 }
             },
             .Twist { instance, angle } => for item in model.instances {
-                if item.name == instance && (item.joint is .Mate { twist, .. }) { rewrite(mut lines, item.line, TWIST_WORD, [twist.millidegrees], [angle.millidegrees]) }
+                if item.name == instance && (item.joint is .Mate { twist, .. }) { rewrite(mut lines, item.line, TWIST_WORD, [.Some(twist.millidegrees)], [angle.millidegrees]) }
             },
         }
     }
@@ -36,11 +40,11 @@ pub fn Model.edited(model: Model, source: str, changes: Vec<Change>) -> str {
 
 priv fn numbers_of(pose: Pose) -> [i64; 4] { [pose.origin.x, pose.origin.y, pose.origin.z, pose.angle.millidegrees] }
 
-priv fn rewrite(mut lines: Vec<str>, line: u64, first: u64, before: [i64], after: [i64]) {
-    if before.eq(after) { return }
+priv fn rewrite(mut lines: Vec<str>, line: u64, first: u64, before: Vec<Option<i64>>, after: [i64]) {
     let words = lines[line - 1].split_whitespace()
     for i in 0..after.len() {
-        if first + i == words.len() { words.push(mm(after[i])) } else if before[i] != after[i] { words[first + i] = mm(after[i]) }
+        if before[i] == .Some(after[i]) { continue }
+        if first + i == words.len() { words.push(mm(after[i])) } else { words[first + i] = mm(after[i]) }
     }
     lines[line - 1] = std.text.join(words, " ")
 }

@@ -152,6 +152,8 @@ test "a page carries the changed source safely" {
         assert page.contains("motor time 15.000 0 60 min\\n") && page.contains("\\u003c/script>@ORDER@ & π\\n")
         assert page.contains("\"trail\":{\"motor\":\"time\",\"intervals\":4,\"instance\":\"second\",\"datum\":\"origin\"},\"gauge\":null}")
         assert page.count("</script>") == PAGE.count("</script>")
+        std.sys.write_text("strict.riv", "param size 0\nrequire size > 1\n$PEG")?
+        assert said("view strict.riv - size=2")?.contains("param size 2.000\\n") && said("view strict.riv -")?.ends_with("[2]")
         assert said("view pair.riv - ")?.contains("places no instance") && said("view odd.riv - --trail day:4:second:origin")?.contains("unknown motor day")
     }
 }

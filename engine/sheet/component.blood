@@ -40,7 +40,7 @@ priv fn Canvas.section(mut canvas: Canvas, part: rivet.Part, view: View, plane: 
     let height = view.lower - view.upper
     for span in spans {
         let left = view.crossing(span.start)
-        canvas.raw("<rect class=\"edge\" fill=\"url(#hatch)\" x=\"${rivet.mm(left)}\" y=\"${rivet.mm(view.upper)}\" width=\"${rivet.mm(view.crossing(span.end) - left)}\" height=\"${rivet.mm(height)}\"/>\n")
+        canvas.rect(Area { x: left, y: view.upper, width: view.crossing(span.end) - left, height }, "class=\"edge\" fill=\"url(#hatch)\"")
     }
     if !spans.is_empty() {
         let start = view.crossing(spans[0].start)

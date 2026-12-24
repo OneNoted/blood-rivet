@@ -71,6 +71,9 @@ priv fn File.occurrence(mut file: File, parent: Product, child: Product, name: s
     let usage = file.add("NEXT_ASSEMBLY_USAGE_OCCURRENCE('$name','$name','',${parent.definition},${child.definition},'$name')")
     let shape = file.add("PRODUCT_DEFINITION_SHAPE('Placement','',$usage)")
     let moved = file.add("ITEM_DEFINED_TRANSFORMATION('','',$origin,$frame)")
-    let relation = file.add("(REPRESENTATION_RELATIONSHIP('','',${child.representation},${parent.representation})\nREPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION($moved) SHAPE_REPRESENTATION_RELATIONSHIP())")
+    let relation = file.add("""
+        (REPRESENTATION_RELATIONSHIP('','',${child.representation},${parent.representation})
+        REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION($moved) SHAPE_REPRESENTATION_RELATIONSHIP())
+        """)
     let _ = file.add("CONTEXT_DEPENDENT_SHAPE_REPRESENTATION($relation,$shape)")
 }

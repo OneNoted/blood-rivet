@@ -35,8 +35,10 @@ fn View.centered(bounds: rivet.Bounds, thickness: i64, height: i64) -> View {
     let size = bounds.size()
     let scale = SCALES[SCALES.len() - 1]
     for candidate in SCALES {
-        let fits = size.x * candidate.drawn <= VIEW_WIDTH * candidate.real && size.y * candidate.drawn <= height * candidate.real && thickness * candidate.drawn <= SECTION_HEIGHT * candidate.real
-        if fits {
+        let wide = size.x * candidate.drawn <= VIEW_WIDTH * candidate.real
+        let deep = size.y * candidate.drawn <= height * candidate.real
+        let thick = thickness * candidate.drawn <= SECTION_HEIGHT * candidate.real
+        if wide && deep && thick {
             scale = candidate
             break
         }

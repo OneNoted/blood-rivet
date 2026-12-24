@@ -33,10 +33,30 @@ fn Canvas.line(mut canvas: Canvas, x: i64, y: i64, dx: i64, dy: i64, style: str)
     canvas.raw("<path class=\"$style\" d=\"M${rivet.mm(x)} ${rivet.mm(y)}l${rivet.mm(dx)} ${rivet.mm(dy)}\"/>\n")
 }
 
+@derive(Copy)
+struct Area {
+    x: i64
+    y: i64
+    width: i64
+    height: i64
+}
+
+fn Canvas.rect(mut canvas: Canvas, area: Area, look: str) {
+    let corner = "x=\"${rivet.mm(area.x)}\" y=\"${rivet.mm(area.y)}\""
+    canvas.raw("<rect $corner width=\"${rivet.mm(area.width)}\" height=\"${rivet.mm(area.height)}\" $look/>\n")
+}
+
+fn Canvas.dot(mut canvas: Canvas, center: rivet.Point, radius: i64, look: str) {
+    canvas.raw("<circle cx=\"${rivet.mm(center.x)}\" cy=\"${rivet.mm(center.y)}\" r=\"${rivet.mm(radius)}\" $look/>\n")
+}
+
+fn path_of(points: [rivet.Point]) -> str {
+    "M${std.text.join(["${rivet.mm(p.x)} ${rivet.mm(p.y)}" for p in points], "L")}"
+}
+
 fn Canvas.rings(mut canvas: Canvas, shape: rivet.Profile, corners: [rivet.Point]) {
     for ring in 0..shape.rings() {
-        let points = ["${rivet.mm(p.x)} ${rivet.mm(p.y)}" for p in corners[shape.starts[ring]..shape.starts[ring + 1]]]
-        canvas.raw("M${std.text.join(points, "L")}Z")
+        canvas.raw("${path_of(corners[shape.starts[ring]..shape.starts[ring + 1]])}Z")
     }
 }
 
@@ -86,7 +106,21 @@ fn Canvas.cutting_plane(mut canvas: Canvas, view: View, y: i64, label_y: i64) {
     canvas.text(view.right + 4_600, label_y, .Middle, "label", "A")
 }
 
-const DRAWING_STYLE: str = r##"<defs><style>text{font-family:DejaVu Sans,sans-serif;font-size:3.1px;fill:#162e3e}.title{font-family:DejaVu Sans Mono,monospace;font-size:6px;font-weight:bold}.label{font-weight:bold;letter-spacing:.42px;font-size:2.9px;fill:#155e6b}.alarm{fill:#b72f28;font-weight:bold}.mono,.dim{font-family:DejaVu Sans Mono,monospace;font-size:3px}.dim{fill:#934423}.small{font-size:2.55px}.edge{stroke:#162e3e;stroke-width:.35;stroke-linejoin:round}.fine{stroke:#889ba5;stroke-width:.17}.axis{stroke:#155e6b;stroke-width:.19;stroke-dasharray:5 1 1 1}.cross{stroke:#155e6b;stroke-width:.19}.arrow,.outside{stroke:#934423;stroke-width:.2;marker-end:url(#head)}.arrow{marker-start:url(#tail)}</style>
+const DRAWING_STYLE: str = r##"<defs><style>
+text{font-family:DejaVu Sans,sans-serif;font-size:3.1px;fill:#162e3e}
+.title{font-family:DejaVu Sans Mono,monospace;font-size:6px;font-weight:bold}
+.label{font-weight:bold;letter-spacing:.42px;font-size:2.9px;fill:#155e6b}
+.alarm{fill:#b72f28;font-weight:bold}
+.mono,.dim{font-family:DejaVu Sans Mono,monospace;font-size:3px}
+.dim{fill:#934423}
+.small{font-size:2.55px}
+.edge{stroke:#162e3e;stroke-width:.35;stroke-linejoin:round}
+.fine{stroke:#889ba5;stroke-width:.17}
+.axis{stroke:#155e6b;stroke-width:.19;stroke-dasharray:5 1 1 1}
+.cross{stroke:#155e6b;stroke-width:.19}
+.arrow,.outside{stroke:#934423;stroke-width:.2;marker-end:url(#head)}
+.arrow{marker-start:url(#tail)}
+</style>
 <marker id="head" markerWidth="3" markerHeight="2" refX="3" refY="1" orient="auto" markerUnits="userSpaceOnUse"><path fill="#934423" d="M0 .4L3 1L0 1.6Z"/></marker>
 <marker id="tail" markerWidth="3" markerHeight="2" refX="0" refY="1" orient="auto" markerUnits="userSpaceOnUse"><path fill="#934423" d="M3 .4L0 1L3 1.6Z"/></marker>
 <pattern id="hatch" width="2.5" height="2.5" patternUnits="userSpaceOnUse"><path d="M0 2.5L2.5 0" stroke="#155e6b" stroke-width=".22"/></pattern></defs>

@@ -91,8 +91,10 @@ test "a moved instance keeps the expressions of what did not move" {
     let source = "param a 2\n${PEG}place p peg a 0 a\n"
     let moved = Pose { origin: Point { x: 2_000, y: 7_000, z: 2_000 }, angle: Angle { millidegrees: 15_000 } }
     assert built(source, [])?.edited(source, [.Place { instance: "p", pose: moved }]).ends_with("place p peg a 7.000 a 15.000\n")
-    let alone = built(PEG, [])?.edited(PEG, [.Place { instance: "peg", pose: moved }])
-    assert alone == "${PEG}place peg peg 2.000 7.000 2.000 15.000\n" && built(alone, [])?.instances[0].pose == moved
+    for unplaced in [PEG, PEG.trim()] {
+        let alone = built(unplaced, [])?.edited(unplaced, [.Place { instance: "peg", pose: moved }])
+        assert alone == "${PEG}place peg peg 2.000 7.000 2.000 15.000\n" && built(alone, [])?.instances[0].pose == moved
+    }
 }
 
 test "any single damaged word is refused or builds, and never traps" (seed: u64) {

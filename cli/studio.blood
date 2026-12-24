@@ -15,7 +15,6 @@ fn Review.trail(review: Review, model: rivet.Model) -> Option<rivet.motion.Trail
 fn Review.page(review: Review, model: rivet.Model, source: str, given: Given) -> str fails { rivet.Error } {
     let _ = rivet.scene.build(model, review.trail(model)?)?
     let changes: Vec<rivet.Change> = [.Set { name: setting.name.clone(), value: setting.value } for setting in given.settings]
-    let asked = rivet.Model.parse(source, [])?.edited(source, changes)
-    let order = Order { source: asked, trail: review.trail.clone(), gauge: review.gauge.clone() }
+    let order = Order { source: model.edited(source, changes), trail: review.trail.clone(), gauge: review.gauge.clone() }
     PAGE.replace("@ORDER@", std.json.encode(order).replace("<", "\\u003c"))
 }

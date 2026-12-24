@@ -70,12 +70,15 @@ priv fn Canvas.slabs(mut canvas: Canvas, model: rivet.Model, slabs: Vec<rivet.Sl
     for slab in slabs {
         let x = view.crossing(slab.span.start)
         let y = view.height(slab.top)
-        let place = "x=\"${rivet.mm(x)}\" y=\"${rivet.mm(y)}\" width=\"${rivet.mm(view.crossing(slab.span.end) - x)}\" height=\"${rivet.mm(view.height(slab.bottom) - y)}\""
-        canvas.raw("<rect data-slab=\"${model.instance(slab.instance).name}\" class=\"edge\" fill=\"${body_color(slab.instance.index)}\" $place/>\n<rect fill=\"url(#hatch)\" $place/>\n")
+        let area = Area { x, y, width: view.crossing(slab.span.end) - x, height: view.height(slab.bottom) - y }
+        canvas.rect(area, "data-slab=\"${model.instance(slab.instance).name}\" class=\"edge\" fill=\"${body_color(slab.instance.index)}\"")
+        canvas.rect(area, "fill=\"url(#hatch)\"")
         if slab.top > highest.top || (slab.top == highest.top && x < view.crossing(highest.span.start)) { highest = slab }
         if slab.bottom < lowest.bottom || (slab.bottom == lowest.bottom && x < view.crossing(lowest.span.start)) { lowest = slab }
     }
-    canvas.height_dimension("stack", view.left, view.height(highest.top), view.height(lowest.bottom), highest.top - lowest.bottom, view.crossing(lowest.span.start), view.crossing(highest.span.start))
+    let lower = view.crossing(lowest.span.start)
+    let upper = view.crossing(highest.span.start)
+    canvas.height_dimension("stack", view.left, view.height(highest.top), view.height(lowest.bottom), highest.top - lowest.bottom, lower, upper)
     canvas.raw("</g>\n")
 }
 
@@ -86,7 +89,7 @@ priv fn Canvas.key(mut canvas: Canvas, model: rivet.Model, view: View) {
     let y: i64 = 39_000
     for id in model.instance_ids() {
         let item = model.instance(id)
-        canvas.raw("<rect x=\"208\" y=\"${rivet.mm(y - 3_000)}\" width=\"4\" height=\"5.5\" fill=\"${body_color(id.index)}\"/>\n")
+        canvas.rect(Area { x: 208_000, y: y - 3_000, width: 4_000, height: 5_500 }, "fill=\"${body_color(id.index)}\"")
         canvas.text(214_000, y, .Start, "mono", item.name)
         canvas.text(284_000, y, .End, "mono", model.part(item.part).name)
         canvas.text(214_000, y + 3_600, .Start, "small", "Z   ${rivet.mm(item.pose.origin.z)} to ${rivet.mm(top_of(model, id))} mm")

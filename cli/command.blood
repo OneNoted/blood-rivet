@@ -20,6 +20,8 @@ pub struct Target {
     replace: bool
 }
 
+const ENDINGS: str = "a file name that ends in .stl, .obj, .step, .dxf or .svg"
+
 pub struct Named {
     path: str
     format: rivet.files.Format
@@ -31,7 +33,8 @@ impl cli.Value for Named {
     fn read(move texts: Vec<str>) -> Named fails { cli.ValueError } {
         let path = cli.internal.last(texts)
         let extension = std.text.ascii_lower_str(std.path.extension(path) ?? "")
-        let format = rivet.files.Format.from_name(if extension == "stp" { "step" } else { extension }) ?? fail cli.ValueError { text: path, expected: "a file name that ends in .stl, .obj, .step, .dxf or .svg" }
+        let name = if extension == "stp" { "step" } else { extension }
+        let format = rivet.files.Format.from_name(name) ?? fail cli.ValueError { text: path, expected: ENDINGS }
         Named { path, format }
     }
 
@@ -85,7 +88,7 @@ pub struct Stock {
     name: "rivet",
     version: "rivet 0.14.0",
     about: "Model parts and assemblies in a text file, check that they fit, and export them",
-    after_help: "Lengths are millimetres on a grid of 0.001 mm. Append NAME=VALUE to change a parameter or move a motor.\nExit status: 0 fine, 2 refused, 3 file error, 4 the inspection found a problem.",
+    after_help: "Lengths are millimetres on a grid of 0.001 mm.\nAppend NAME=VALUE to change a parameter or move a motor.\nExit status: 0 fine, 2 refused, 3 file error, 4 the inspection found a problem.",
 )
 pub enum Command {
     @cli.Command(help: "Build a model and describe it")

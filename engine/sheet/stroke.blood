@@ -5,7 +5,16 @@ const PLOT_WIDTH: i64 = 160_000
 const PLOT_HEIGHT: i64 = 54_000
 const GRID_STEPS: i64 = 4
 
-const STROKE_STYLE: str = r##"<style>text{font-family:DejaVu Sans,sans-serif;fill:#162e3e;font-size:3px}.small,.value{font-family:DejaVu Sans Mono,monospace}.small{font-size:2.7px}.value{font-size:3.5px}.title{font-size:5.5px;font-weight:bold}.label{letter-spacing:.3px;font-weight:bold;fill:#125f70;font-size:2.8px}.grid{stroke:#aec0c7;stroke-width:.2}.stop{stroke:#bc5133;stroke-dasharray:1.75 1;stroke-width:.3}</style>
+const STROKE_STYLE: str = r##"<style>
+text{font-family:DejaVu Sans,sans-serif;fill:#162e3e;font-size:3px}
+.small,.value{font-family:DejaVu Sans Mono,monospace}
+.small{font-size:2.7px}
+.value{font-size:3.5px}
+.title{font-size:5.5px;font-weight:bold}
+.label{letter-spacing:.3px;font-weight:bold;fill:#125f70;font-size:2.8px}
+.grid{stroke:#aec0c7;stroke-width:.2}
+.stop{stroke:#bc5133;stroke-dasharray:1.75 1;stroke-width:.3}
+</style>
 <rect width="297" height="210" fill="white"/><path stroke="#183242" stroke-width=".35" fill="none" d="M8 8H289V202H8ZM8 23H289M203 8V186M8 186H289"/>
 "##
 
@@ -35,12 +44,13 @@ pub fn stroke(model: rivet.Model, travel: rivet.motion.Travel, slider: rivet.Ins
     let steepest = first_most(readings, { r => r.pressure })
     let worst = first_most(readings, { r => r.residual })
     let peak = readings[steepest].pressure
+    let ceiling = std.num.max(5_000, (peak + 4_999) / 5_000 * 5_000)
     canvas.plot(
         Plot { motor, title: "01   GUIDE POSITION (mm)", ink: "#006c73", top: 42_000, low: rail.low, high: rail.high, stops: true },
         [(r.input, r.travel) for r in readings], [lowest, highest],
     )
     canvas.plot(
-        Plot { motor, title: "02   PRESSURE ANGLE (degrees)", ink: "#b35127", top: 118_000, low: 0, high: std.num.max(5_000, (peak + 4_999) / 5_000 * 5_000), stops: false },
+        Plot { motor, title: "02   PRESSURE ANGLE (degrees)", ink: "#b35127", top: 118_000, low: 0, high: ceiling, stops: false },
         [(r.input, r.pressure) for r in readings], [steepest],
     )
     let low = readings[lowest]
@@ -106,15 +116,15 @@ priv fn Canvas.plot(mut canvas: Canvas, plot: Plot, points: Vec<(i64, i64)>, mar
     canvas.text(194_000, plot.top - 8_500, .End, "small", "Input (${plot.motor.unit.input_name()})")
     canvas.grid(plot)
     let path = [plot.paper(input, value) for (input, value) in points]
-    canvas.raw("<path fill=\"none\" stroke=\"${plot.ink}\" stroke-width=\".6\" stroke-linejoin=\"round\" d=\"M${std.text.join(["${rivet.mm(p.x)} ${rivet.mm(p.y)}" for p in path], "L")}\"/>\n")
+    canvas.raw("<path fill=\"none\" stroke=\"${plot.ink}\" stroke-width=\".6\" stroke-linejoin=\"round\" d=\"${path_of(path)}\"/>\n")
     for index in marked {
-        canvas.raw("<circle cx=\"${rivet.mm(path[index].x)}\" cy=\"${rivet.mm(path[index].y)}\" r=\"1.35\" fill=\"${plot.ink}\" stroke=\"white\" stroke-width=\".25\"/>\n")
+        canvas.dot(path[index], 1_350, "fill=\"${plot.ink}\" stroke=\"white\" stroke-width=\".25\"")
     }
 }
 
 priv fn Canvas.grid(mut canvas: Canvas, plot: Plot) {
     let motor = plot.motor
-    canvas.raw("<rect x=\"34\" y=\"${rivet.mm(plot.top)}\" width=\"160\" height=\"54\" fill=\"#f1f5f6\"/>\n")
+    canvas.rect(Area { x: PLOT_LEFT, y: plot.top, width: PLOT_WIDTH, height: PLOT_HEIGHT }, "fill=\"#f1f5f6\"")
     let columns = std.num.min(GRID_STEPS, motor.high - motor.low)
     for i in 0..columns + 1 {
         let value = motor.low + rivet.quotient((motor.high - motor.low) * i, columns)

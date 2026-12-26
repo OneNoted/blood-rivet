@@ -48,7 +48,7 @@ fn Target.save(target: Target, text: str) -> Verdict needs { std.sys.Fs, std.sys
 }
 
 fn Target.save_with_note(target: Target, text: str, note: str) -> Verdict needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
-    if target.output == STANDARD { print(text)? } else { write(target.output, target.replace, std.bytes.of_str(text), note)? }
+    if target.output == STANDARD { print(text)? } else { write(target.output, target.replace, text, note)? }
     .Fine
 }
 

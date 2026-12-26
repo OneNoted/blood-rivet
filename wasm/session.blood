@@ -47,7 +47,7 @@ pub fn Session.ask(mut session: Session, request: [u8]) {
     }
 }
 
-priv fn refuse(move error: Problem) -> Vec<u8> { std.bytes.of_str(std.json.encode(Refusal { error })) }
+priv fn refuse(move error: Problem) -> Vec<u8> { std.text.into_bytes(std.json.encode(Refusal { error })).into_vec() }
 
 priv fn Session.answer(mut session: Session, request: Request) -> Vec<u8> fails { rivet.Error } {
     match request {
@@ -57,14 +57,14 @@ priv fn Session.answer(mut session: Session, request: Request) -> Vec<u8> fails 
             let followed: Option<rivet.motion.Trail> = if trail is .Some(watch) { .Some(rivet.motion.follow(model, watch, gauge)?) } else { .None }
             let scene = rivet.scene.build(model, followed)?
             session.model = .Some(model)
-            std.bytes.of_str(std.json.encode(Built { source: text, scene }))
+            std.text.into_bytes(std.json.encode(Built { source: text, scene })).into_vec()
         },
         .Pose { motors } => {
             let model = session.model.take() ?? fail .NoParts
             let reply = try pose(mut model, motors)
             session.model = .Some(model)
             match move reply {
-                .Ok(posed) => std.bytes.of_str(std.json.encode(posed)),
+                .Ok(posed) => std.text.into_bytes(std.json.encode(posed)).into_vec(),
                 .Err(error) => fail error,
             }
         },

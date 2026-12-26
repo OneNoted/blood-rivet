@@ -31,17 +31,17 @@ pub fn write(model: rivet.Model, subject: Subject, format: Format) -> Vec<u8> fa
             let part = model.part(id)
             match format {
                 .Stl => rivet.stl.binary(part.mesh)?,
-                .StlText => std.bytes.of_str(rivet.stl.text(part.mesh)?),
-                .Obj => std.bytes.of_str(rivet.obj.part(part)),
-                .Step => std.bytes.of_str(rivet.step.part(part)),
+                .StlText => std.text.into_bytes(rivet.stl.text(part.mesh)?).into_vec(),
+                .Obj => std.text.into_bytes(rivet.obj.part(part)).into_vec(),
+                .Step => std.text.into_bytes(rivet.step.part(part)).into_vec(),
                 .Dxf | .Svg => flat(rivet.cut.part(part), format)?,
             }
         },
         .Instances(ids) => match format {
             .Stl => rivet.stl.binary(model.mesh(ids))?,
-            .StlText => std.bytes.of_str(rivet.stl.text(model.mesh(ids))?),
-            .Obj => std.bytes.of_str(rivet.obj.assembly(model, ids)),
-            .Step => std.bytes.of_str(rivet.step.assembly(model, ids)),
+            .StlText => std.text.into_bytes(rivet.stl.text(model.mesh(ids))?).into_vec(),
+            .Obj => std.text.into_bytes(rivet.obj.assembly(model, ids)).into_vec(),
+            .Step => std.text.into_bytes(rivet.step.assembly(model, ids)).into_vec(),
             .Dxf | .Svg => {
                 let part = if ids.len() == 1 { model.instance(ids[0]).part } else { model.only_part(.None)? }
                 flat(rivet.cut.part(model.part(part)), format)?
@@ -52,8 +52,8 @@ pub fn write(model: rivet.Model, subject: Subject, format: Format) -> Vec<u8> fa
 
 pub fn flat(outline: rivet.cut.Outline, format: Format) -> Vec<u8> fails { rivet.Error } {
     match format {
-        .Dxf => std.bytes.of_str(outline.dxf()),
-        .Svg => std.bytes.of_str(outline.svg()),
+        .Dxf => std.text.into_bytes(outline.dxf()).into_vec(),
+        .Svg => std.text.into_bytes(outline.svg()).into_vec(),
         _ => fail .NotFlat,
     }
 }
